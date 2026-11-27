@@ -621,10 +621,10 @@
         const list = rules();
         if (!state.rule && list[0]) state.rule = list[0].id;
         const cards = list.map(rule =>
-            `<button type="button" class="ghost ${rule.id === state.rule ? 'active' : ''}" data-action="select-rule" data-id="${esc(rule.id)}">${esc(rule.label || rule.id)}</button>`
+            `<button type="button" class="ghost rule-chip ${rule.id === state.rule ? 'active' : ''}" data-action="select-rule" data-id="${esc(rule.id)}">${esc(rule.label || rule.id)}</button>`
         ).join('');
         return `
-            <div class="chips" style="margin:10px 0">
+            <div class="chips rules-chips" style="margin:10px 0">
                 <button type="button" class="dashed-chip" data-action="add-rule" aria-label="Ajouter une règle">${icon('plus')}</button>
                 ${cards}
             </div>
@@ -710,16 +710,13 @@
         const chevron = open
             ? icon('chevron-down')
             : icon('chevron-right');
-        return `<div class="card option-card ${open ? 'is-open' : 'is-collapsed'}">
+        return `<div class="card option-card ${open ? 'is-open' : 'is-collapsed'}" data-option-id="${esc(option.id)}">
             <div class="option-head">
-                <label class="field">Libellé<input data-option-prop="label" data-option="${esc(option.id)}" value="${esc(option.label || '')}"></label>
-                <div class="option-tools">
-                    <button type="button" class="icon-btn option-toggle" data-action="toggle-option" data-option="${esc(option.id)}" title="${open ? 'Réduire' : 'Agrandir'}" aria-label="${open ? 'Réduire l’option' : 'Agrandir l’option'}" aria-expanded="${open ? 'true' : 'false'}">${chevron}</button>
-                    <div class="option-actions">
-                        <button type="button" class="icon-btn option-duplicate" data-action="duplicate-option" data-option="${esc(option.id)}" title="Dupliquer l’option" aria-label="Dupliquer l’option">${icon('clone')}</button>
-                        <button type="button" class="icon-btn option-delete" data-action="delete-option" data-option="${esc(option.id)}" title="Supprimer l’option" aria-label="Supprimer l’option">${icon('trash')}</button>
-                    </div>
-                </div>
+                <button type="button" class="icon-btn option-toggle" data-action="toggle-option" data-option="${esc(option.id)}" title="${open ? 'Réduire' : 'Agrandir'}" aria-label="${open ? 'Réduire l’option' : 'Agrandir l’option'}" aria-expanded="${open ? 'true' : 'false'}">${chevron}</button>
+                <input class="option-label" data-option-prop="label" data-option="${esc(option.id)}" value="${esc(option.label || '')}" aria-label="Nom de l’option">
+                <button type="button" class="icon-btn option-duplicate" data-action="duplicate-option" data-option="${esc(option.id)}" title="Dupliquer l’option" aria-label="Dupliquer l’option">${icon('clone')}</button>
+                <button type="button" class="icon-btn option-delete" data-action="delete-option" data-option="${esc(option.id)}" title="Supprimer l’option" aria-label="Supprimer l’option">${icon('trash')}</button>
+                <button type="button" class="option-grip" title="Réordonner l’option" aria-label="Réordonner l’option">${icon('grip')}</button>
             </div>
             ${open ? picker + body : ''}
         </div>`;
@@ -1820,6 +1817,251 @@
         else state.openOptions.add(key);
         render();
     }
+    function bindOptionReorder() {
+        const panel = $('panel');
+        if (!panel || state.optionReorderBound) return;
+        state.optionReorderBound = true;
+        const slop = 4;
+        let drag = null;
+        let swallowClick = false;
+
+        function endDrag(commit) {
+            if (!drag) return;
+            const current = drag;
+            drag = null;
+            if (!current.dragging) return;
+            current.card.classList.remove('is-dragging');
+            current.card.style.cssText = '';
+            if (commit && current.placeholder && current.placeholder.parentElement) {
+                current.placeholder.replaceWith(current.card);
+                const rule = selectedRule();
+                if (rule) {
+                    const order = [...current.card.parentElement.querySelectorAll(':scope > .option-card')].map(card => card.dataset.optionId);
+                    const same = order.length === rule.options.length && order.every((id, index) => rule.options[index].id === id);
+                    if (!same) {
+                        const byId = new Map(rule.options.map(option => [option.id, option]));
+                        rule.options = order.map(id => byId.get(id)).filter(Boolean);
+                        render();
+                    }
+                }
+            } else if (current.placeholder) {
+                current.placeholder.remove();
+                if (current.parent) current.parent.insertBefore(current.card, current.anchor);
+            }
+            swallowClick = true;
+        }
+        function placePlaceholder(y) {
+            const parent = drag.placeholder.parentElement;
+            const cards = [...parent.querySelectorAll(':scope > .option-card')].filter(card => card !== drag.card);
+            let before = null;
+            for (const other of cards) {
+                const rect = other.getBoundingClientRect();
+                if (y < rect.top + rect.height / 2) {
+                    before = other;
+                    break;
+                }
+            }
+            if (before) parent.insertBefore(drag.placeholder, before);
+            else parent.appendChild(drag.placeholder);
+        }
+        function beginDrag(event) {
+            const card = drag.card;
+            const rect = card.getBoundingClientRect();
+            drag.dragging = true;
+            drag.parent = card.parentElement;
+            drag.anchor = card.nextSibling;
+            drag.offsetY = event.clientY - rect.top;
+            const placeholder = document.createElement('div');
+            placeholder.className = 'option-placeholder';
+            placeholder.style.height = `${rect.height}px`;
+            drag.placeholder = placeholder;
+            drag.parent.insertBefore(placeholder, card);
+            card.classList.add('is-dragging');
+            card.style.width = `${rect.width}px`;
+            card.style.left = `${rect.left}px`;
+            card.style.top = `${rect.top}px`;
+            const selection = window.getSelection();
+            if (selection) selection.removeAllRanges();
+            if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+        }
+
+        panel.addEventListener('pointerdown', (event) => {
+            if (event.button !== 0 || drag) return;
+            const grip = event.target.closest('.option-grip');
+            if (!grip || !panel.contains(grip)) return;
+            const card = grip.closest('.option-card');
+            if (!card) return;
+            drag = {
+                pointerId: event.pointerId,
+                x: event.clientX,
+                y: event.clientY,
+                card,
+                dragging: false
+            };
+            event.preventDefault();
+        });
+        document.addEventListener('pointermove', (event) => {
+            if (!drag || event.pointerId !== drag.pointerId) return;
+            const dx = event.clientX - drag.x;
+            const dy = event.clientY - drag.y;
+            if (!drag.dragging) {
+                if ((dx * dx) + (dy * dy) <= slop * slop) return;
+                beginDrag(event);
+            }
+            drag.card.style.top = `${event.clientY - drag.offsetY}px`;
+            placePlaceholder(event.clientY);
+            event.preventDefault();
+        }, { passive: false });
+        document.addEventListener('pointerup', (event) => {
+            if (!drag || event.pointerId !== drag.pointerId) return;
+            if (drag.dragging) endDrag(true);
+            else drag = null;
+        });
+        document.addEventListener('pointercancel', (event) => {
+            if (!drag || event.pointerId !== drag.pointerId) return;
+            endDrag(false);
+        });
+        document.addEventListener('click', (event) => {
+            if (!swallowClick) return;
+            swallowClick = false;
+            event.preventDefault();
+            event.stopPropagation();
+        }, true);
+    }
+    function bindRuleReorder() {
+        const panel = $('panel');
+        if (!panel || state.ruleReorderBound) return;
+        state.ruleReorderBound = true;
+        const holdMs = 280;
+        const slop = 5;
+        let press = null;
+        let swallowClick = false;
+
+        function armClickSwallow() {
+            swallowClick = true;
+            setTimeout(() => {
+                swallowClick = false;
+            }, 0);
+        }
+        function clearTimer() {
+            if (press && press.timer) clearTimeout(press.timer);
+        }
+        function placePlaceholder(x, y) {
+            const parent = press.placeholder.parentElement;
+            const chips = [...parent.querySelectorAll(':scope > .rule-chip')].filter(chip => chip !== press.chip);
+            let before = null;
+            for (const chip of chips) {
+                const rect = chip.getBoundingClientRect();
+                const sameRow = y >= rect.top && y <= rect.bottom;
+                if (y < rect.top + rect.height / 2 || (sameRow && x < rect.left + rect.width / 2)) {
+                    before = chip;
+                    break;
+                }
+            }
+            if (before) parent.insertBefore(press.placeholder, before);
+            else parent.appendChild(press.placeholder);
+        }
+        function beginDrag(event) {
+            const rect = press.chip.getBoundingClientRect();
+            press.dragging = true;
+            press.parent = press.chip.parentElement;
+            press.anchor = press.chip.nextSibling;
+            press.offsetX = event.clientX - rect.left;
+            press.offsetY = event.clientY - rect.top;
+            const placeholder = document.createElement('div');
+            placeholder.className = 'rule-placeholder';
+            placeholder.style.width = `${rect.width}px`;
+            placeholder.style.height = `${rect.height}px`;
+            press.placeholder = placeholder;
+            press.parent.insertBefore(placeholder, press.chip);
+            press.chip.classList.remove('is-armed');
+            press.chip.classList.add('is-dragging');
+            press.chip.style.width = `${rect.width}px`;
+            press.chip.style.height = `${rect.height}px`;
+            press.chip.style.left = `${rect.left}px`;
+            press.chip.style.top = `${rect.top}px`;
+            const selection = window.getSelection();
+            if (selection) selection.removeAllRanges();
+        }
+        function endDrag(commit) {
+            if (!press) return;
+            const current = press;
+            clearTimer();
+            press = null;
+            current.chip.classList.remove('is-armed', 'is-dragging');
+            current.chip.style.cssText = '';
+            if (current.dragging && commit && current.placeholder.parentElement) {
+                current.placeholder.replaceWith(current.chip);
+                const order = [...current.chip.parentElement.querySelectorAll(':scope > .rule-chip')].map(chip => chip.dataset.id);
+                const list = rules();
+                const same = order.length === list.length && order.every((id, index) => list[index].id === id);
+                if (!same) {
+                    const byId = new Map(list.map(rule => [rule.id, rule]));
+                    asset().rules = order.map(id => byId.get(id)).filter(Boolean);
+                    render();
+                }
+            } else if (current.placeholder) {
+                current.placeholder.remove();
+                if (current.parent) current.parent.insertBefore(current.chip, current.anchor);
+            }
+            if (current.dragging) armClickSwallow();
+        }
+
+        panel.addEventListener('pointerdown', (event) => {
+            if (event.button !== 0 || press) return;
+            const chip = event.target.closest('.rule-chip');
+            if (!chip || !panel.contains(chip)) return;
+            press = {
+                pointerId: event.pointerId,
+                x: event.clientX,
+                y: event.clientY,
+                chip,
+                timer: null,
+                armed: false,
+                dragging: false
+            };
+            press.timer = setTimeout(() => {
+                if (!press || press.pointerId !== event.pointerId) return;
+                press.armed = true;
+                press.chip.classList.add('is-armed');
+            }, holdMs);
+        });
+        document.addEventListener('pointermove', (event) => {
+            if (!press || event.pointerId !== press.pointerId) return;
+            const dx = event.clientX - press.x;
+            const dy = event.clientY - press.y;
+            if (!press.armed) {
+                if ((dx * dx) + (dy * dy) > slop * slop) {
+                    clearTimer();
+                    press = null;
+                    armClickSwallow();
+                }
+                return;
+            }
+            if (!press.dragging) {
+                if ((dx * dx) + (dy * dy) <= slop * slop) return;
+                beginDrag(event);
+            }
+            press.chip.style.left = `${event.clientX - press.offsetX}px`;
+            press.chip.style.top = `${event.clientY - press.offsetY}px`;
+            placePlaceholder(event.clientX, event.clientY);
+            event.preventDefault();
+        }, { passive: false });
+        document.addEventListener('pointerup', (event) => {
+            if (!press || event.pointerId !== press.pointerId) return;
+            endDrag(true);
+        });
+        document.addEventListener('pointercancel', (event) => {
+            if (!press || event.pointerId !== press.pointerId) return;
+            endDrag(false);
+        });
+        document.addEventListener('click', (event) => {
+            if (!swallowClick) return;
+            swallowClick = false;
+            event.preventDefault();
+            event.stopPropagation();
+        }, true);
+    }
     function deleteRule() {
         asset().rules = rules().filter(rule => rule.id !== state.rule);
         delete defaults().rules[state.rule];
@@ -2681,6 +2923,8 @@
         });
         $('tabs').addEventListener('click', onClick);
         $('panel').addEventListener('click', onClick);
+        bindOptionReorder();
+        bindRuleReorder();
         $('panel').addEventListener('scroll', () => {
             if (state.fontPicker) placeFontPicker();
             if (state.paramPicker) placeParamPicker();
