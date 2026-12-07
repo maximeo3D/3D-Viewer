@@ -643,7 +643,7 @@ window.refreshMaterials = function() {
     if (window.engravingManager && window.engravingManager.reapply) window.engravingManager.reapply();
 };
 
-// Function to apply texture transformations to all textures except lightmap
+// UV transforms apply to the material maps, not the lightmap or the subsurface thickness map.
 function applyTextureTransformations(pbr, finalMaterialConfig) {
     const textures = [
         pbr.albedoTexture,
@@ -656,7 +656,14 @@ function applyTextureTransformations(pbr, finalMaterialConfig) {
     
     if (pbr.emissiveTexture && !isEngravingTexture(pbr.emissiveTexture)) textures.push(pbr.emissiveTexture);
     if (pbr.clearCoat && pbr.clearCoat.texture) textures.push(pbr.clearCoat.texture);
-    if (pbr.subSurface && pbr.subSurface.thicknessTexture) textures.push(pbr.subSurface.thicknessTexture);
+    const thicknessTexture = pbr.subSurface && pbr.subSurface.thicknessTexture;
+    if (thicknessTexture) {
+        thicknessTexture.uOffset = 0;
+        thicknessTexture.vOffset = 0;
+        thicknessTexture.uScale = 1;
+        thicknessTexture.vScale = 1;
+        thicknessTexture.wAng = 0;
+    }
 
     textures.forEach(texture => {
         if (texture) {
