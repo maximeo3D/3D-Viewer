@@ -224,6 +224,17 @@
                 },
                 getState: () => window.tagManager.getActiveTags()
             };
+            // Appels venant de la page hôte : relancer le rendu, avant et après une action asynchrone.
+            ['applyRule', 'applyDefaults', 'sync', 'setEngravingText', 'setEngravingFont', 'gotoViewpoint'].forEach(name => {
+                const action = window.viewer[name];
+                window.viewer[name] = (...args) => {
+                    const wake = () => { if (window.requestRender) window.requestRender(); };
+                    const result = action(...args);
+                    wake();
+                    if (result && result.then) result.then(wake, wake);
+                    return result;
+                };
+            });
             if (window.viewerApplyDefaults) await applyDefaults();
             window.viewerReady = true;
             window.dispatchEvent(new CustomEvent('viewer-api-ready'));

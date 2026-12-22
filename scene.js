@@ -352,6 +352,7 @@ window.reloadModels = async function() {
         await window.viewer.applyDefaults();
     }
     syncEnvironmentVisibility();
+    requestRender();
     window.dispatchEvent(new CustomEvent('viewer-model-loaded'));
 };
 
@@ -645,6 +646,7 @@ function createPBRMaterial(materialConfig, scene, materialName) {
 
 window.refreshMaterials = function() {
     if (!scene || !materialsConfig || !materialsConfig.materials) return;
+    requestRender();
     Object.keys(materialsConfig.materials).forEach(name => {
         createPBRMaterial(materialsConfig.materials[name], scene, name);
     });
@@ -1015,6 +1017,7 @@ const createScene = async function() {
             currentObjectRotationX += rotationDelta * elasticityFactor;
             
             applyObjectTilt(currentObjectRotationX);
+            requestRender();
         }
     });
     
@@ -1145,6 +1148,7 @@ const createScene = async function() {
             }
             
             camera.radius = currentRadius;
+            requestRender();
         }
     });
     
@@ -1263,10 +1267,6 @@ const createScene = async function() {
         if (window.setCameraTargetGizmoVisible) window.setCameraTargetGizmoVisible(false);
         scene.clearColor = new BABYLON.Color4(0, 0, 0, 0);
         if (environmentSkybox) environmentSkybox.setEnabled(false);
-        // Reflets calculés à la résolution de l'image finale, au lieu du plafond temps réel
-        const ssrSettings = window.ssrRenderer && window.ssrRenderer.settings;
-        const prevSsrPixels = ssrSettings && ssrSettings.maxPixels;
-        if (ssrSettings) ssrSettings.maxPixels = Math.max(prevSsrPixels, size * size);
         shootingJob = (async () => {
             try {
                 const dataUrl = await BABYLON.Tools.CreateScreenshotUsingRenderTargetAsync(
@@ -1280,11 +1280,11 @@ const createScene = async function() {
                 return hi === size ? dataUrl : await downscaleSquare(dataUrl, size);
             } finally {
                 camera.fovMode = prevFovMode;
-                if (ssrSettings) ssrSettings.maxPixels = prevSsrPixels;
                 scene.clearColor = prevClear;
                 if (environmentSkybox) environmentSkybox.setEnabled(restoreSky);
                 if (window.setCameraTargetGizmoVisible) window.setCameraTargetGizmoVisible(restoreGizmo);
                 shootingJob = null;
+                requestRender();
             }
         })();
         return shootingJob;
@@ -1524,6 +1524,7 @@ function updateEnvironmentLive() {
 
 window.applyEnvironment = function(partial, options) {
     config.environment = Object.assign({}, config.environment, partial || {});
+    requestRender();
     if (options && options.reloadTexture === false) {
         updateEnvironmentLive();
         return;
@@ -2028,9 +2029,72 @@ createScene().then(async createdScene => {
     window.dispatchEvent(new CustomEvent('viewer-ready'));
 });
 
-// Register a render loop to repeatedly render the scene
+// Rendu à la demande : la scène est dessinée tant que quelque chose bouge, puis le rendu se met en pause.
+// Tout code qui modifie la scène hors d'une action de l'utilisateur appelle requestRender().
+const RENDER_TAIL_MS = 500;          // durée de rendu après la dernière activité
+const RENDER_HEARTBEAT_MS = 500;     // image de contrôle pendant la pause, si un changement n'a pas été signalé
+const RENDER_MAX_WAIT_MS = 15000;    // attente maximale d'une ressource qui ne se charge pas
+let renderUntil = 0;
+let lastRenderRequest = 0;
+let lastRenderTime = 0;
+let previousTickTime = 0;
+let previousTickRendered = false;
+let viewerLoading = true;
+const lastCameraState = [];
+
+function requestRender() {
+    lastRenderRequest = performance.now();
+    renderUntil = lastRenderRequest + RENDER_TAIL_MS;
+}
+window.requestRender = requestRender;
+
+function cameraMoved() {
+    if (!camera) return false;
+    const target = camera.target;
+    const state = [camera.alpha, camera.beta, camera.radius, camera.fov, target.x, target.y, target.z];
+    const moved = state.some((value, index) => value !== lastCameraState[index]);
+    if (moved) state.forEach((value, index) => { lastCameraState[index] = value; });
+    return moved;
+}
+
+function shouldRender(now) {
+    if (viewerLoading) return true;
+    if (cameraMoved() || scene.animationGroups.some(group => group.isPlaying)) requestRender();
+    if (now < renderUntil) return true;
+    if (now - lastRenderTime < RENDER_HEARTBEAT_MS) return false;
+    // Textures ou shaders encore en chargement : continuer jusqu'à ce que l'image soit complète.
+    const ready = scene.isReady(false) && (!window.ssrRenderer || window.ssrRenderer.isReady());
+    if (!ready && now - lastRenderRequest < RENDER_MAX_WAIT_MS) renderUntil = now + RENDER_TAIL_MS;
+    return true;
+}
+
+window.addEventListener('viewer-ready', () => {
+    viewerLoading = false;
+    requestRender();
+});
+['pointerdown', 'pointerup', 'pointercancel', 'wheel', 'touchstart', 'touchmove', 'touchend', 'keydown', 'click', 'input', 'change'].forEach(type => {
+    window.addEventListener(type, requestRender, { capture: true, passive: true });
+});
+window.addEventListener('pointermove', (event) => {
+    // Sans bouton enfoncé, le survol ne change l'image que dans l'éditeur (poignées de la cible caméra).
+    if (event.buttons || (isEditor && event.target === canvas)) requestRender();
+}, { capture: true, passive: true });
+engine.onResizeObservable.add(requestRender);
+engine.onContextRestoredObservable.add(requestRender);
+
 engine.runRenderLoop(function() {
     if (scene) {
+        const now = performance.now();
+        const render = shouldRender(now);
+        // Seules deux images dessinées de suite donnent une cadence réelle.
+        if (render && previousTickRendered && window.ssrRenderer && !viewerLoading) {
+            const duration = now - previousTickTime;
+            if (duration < 1000) window.ssrRenderer.measureFrame(duration);
+        }
+        previousTickTime = now;
+        previousTickRendered = render;
+        if (!render) return;
+        lastRenderTime = now;
         scene.render();
         
         // Synchroniser l'animation avec la rotation de l'objet "Fleche"
@@ -2078,6 +2142,7 @@ window.addEventListener("orientationchange", requestViewerResize);
 // In iframe/overlay the canvas can be hidden or sized late; resize after it becomes visible.
 document.addEventListener("visibilitychange", function() {
     if (!document.hidden) {
+        requestRender();
         setTimeout(requestViewerResize, 100);
     }
 });

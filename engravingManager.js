@@ -571,6 +571,7 @@ class EngravingManager {
             pbr.ambientTextureStrength = 1;
             pbr.markAsDirty(BABYLON.Material.TextureDirtyFlag);
         });
+        if (window.requestRender) window.requestRender();
     }
 
     createFlatNormal() {

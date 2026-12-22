@@ -24,7 +24,12 @@ Réglages globaux, dans `window.ssrRenderer.settings` ou sous la clé `ssr` de `
 |---|---|---|
 | `maxSteps` | `192` | Échantillons par rayon |
 | `resolution` | `1` | Échelle des buffers par rapport au canvas |
-| `maxPixels` | `2200000` | Plafond de pixels des buffers. Relevé pendant un shooting |
+| `maxPixels` | `800000` | Plafond de pixels des buffers, principal réglage de coût. Ignoré pendant un shooting, qui utilise 2048² pixels |
+| `minFps` | `30` | Seuil de la qualité automatique. `0` la désactive |
+
+### Qualité automatique
+
+Si le rendu passe sous `minFps`, le nombre de pixels des reflets descend par paliers : 100 %, 60 %, 35 %, puis 20 % de `maxPixels`. Il remonte d'un palier après 3 secondes de rendu à au moins 1,5 × `minFps` (45 fps par défaut). Un palier trop lourd n'est retenté qu'après 20 secondes, délai doublé à chaque baisse, pour éviter les allers-retours. Le palier courant se lit dans `ssrRenderer.qualityLevel` (0 = maximum).
 
 ## Fonctionnement
 
@@ -54,16 +59,17 @@ Les passes tournent seulement si un matériau visible utilise le SSR. Sinon les 
 
 ## Coût mesuré
 
-RTX 5070 Laptop, canvas de 2008 × 1620, buffers de 1651 × 1332, scène de 4 objets. Temps d'image complet, médiane de 41 mesures :
+RTX 5070 Laptop, canvas de 2008 × 1620, scène de test de 4 objets, SSR sur le sol. Temps d'image complet, médiane de 41 mesures :
 
 | Cas | Temps |
 |---|---|
-| Sans SSR | 2,5 ms |
-| SSR sur le sol | 6,3 ms |
-| SSR sur les 4 objets | 6,0 ms |
-| SSR sur le sol, `resolution: 0.5` | 4,4 ms |
+| Sans SSR | 1,4 ms |
+| 2,2 M pixels | 5,6 ms |
+| 2,2 M pixels, `maxSteps: 48` | 4,4 ms |
+| 0,8 M pixels (défaut) | 2,8 ms |
+| 0,4 M pixels | 2,3 ms |
 
-Les deux premiers cas avec SSR sont équivalents à la précision de la mesure. Aucun test n'a été fait sur mobile ou GPU intégré. Pour alléger, baisser `maxPixels` ou `resolution`, puis `maxSteps`.
+Portée, épaisseur et fondu ne changent presque pas le coût. Aucun test n'a été fait sur mobile ou GPU intégré. Pour alléger, baisser `maxPixels`, puis `maxSteps`.
 
 ## Limites connues
 

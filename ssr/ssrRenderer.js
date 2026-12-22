@@ -23,6 +23,13 @@
         'Reflet seul'
     ];
     const STEPS_MODE = 6;
+    // Pixels des buffers pour une image fixe (shooting), sans contrainte de temps réel.
+    const STILL_PIXELS = 2048 * 2048;
+    // Qualité automatique : part de maxPixels utilisée à chaque palier.
+    const QUALITY_LEVELS = [1, 0.6, 0.35, 0.2];
+    const RAISE_MARGIN = 1.5;       // remonte seulement au-dessus de minFps x 1,5
+    const RAISE_WINDOWS = 3;        // pendant 3 secondes de rendu
+    const FIRST_RETRY_MS = 20000;   // délai avant de retenter un palier trop lourd, doublé à chaque échec
 
     class SSRRenderer {
         constructor(scene, settings) {
@@ -31,8 +38,15 @@
             this.settings = Object.assign({
                 maxSteps: 192,        // échantillons par rayon
                 resolution: 1,        // échelle des buffers par rapport au canvas
-                maxPixels: 2200000    // plafond, pour garder un coût borné sur les écrans haute densité
+                maxPixels: 800000,    // plafond, principal réglage de coût
+                minFps: 30            // sous ce seuil, la résolution des reflets baisse. 0 = qualité fixe
             }, settings);
+            this.qualityLevel = 0;
+            this.frameTimes = [];
+            this.frameTimeSum = 0;
+            this.fastWindows = 0;
+            this.retryAt = 0;
+            this.retryDelay = FIRST_RETRY_MS;
             this.debugMode = 0;
             this.buffers = null;
             this.sceneSize = 1;
@@ -100,10 +114,48 @@
             this.updateSceneSize();
             const width = this.engine.getRenderWidth();
             const height = this.engine.getRenderHeight();
-            const scale = Math.min(this.settings.resolution, Math.sqrt(this.settings.maxPixels / (width * height)), 1);
+            const still = !!camera.outputRenderTarget;
+            const budget = still ? STILL_PIXELS : this.settings.maxPixels * QUALITY_LEVELS[this.qualityLevel];
+            const scale = Math.min(still ? 1 : this.settings.resolution, Math.sqrt(budget / (width * height)), 1);
             this.ensureBuffers(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
             const targets = camera.customRenderTargets;
             if (!targets.includes(this.buffers.capture)) targets.push(this.buffers.capture);
+        }
+
+        // Appelé par la boucle de rendu avec la durée entre deux images consécutives.
+        // Juge sur la médiane d'une seconde de rendu : un à-coup isolé ne change pas la qualité.
+        measureFrame(duration) {
+            if (!this.buffers || !(this.settings.minFps > 0)) return;
+            this.frameTimes.push(duration);
+            this.frameTimeSum += duration;
+            if (this.frameTimeSum < 1000) return;
+            const sorted = this.frameTimes.sort((a, b) => a - b);
+            const fps = 1000 / sorted[Math.floor(sorted.length / 2)];
+            this.frameTimes = [];
+            this.frameTimeSum = 0;
+            this.adaptQuality(fps, performance.now());
+        }
+
+        adaptQuality(fps, now) {
+            // Marge de 1 fps : un écran ou un navigateur bridé à 30 fps ne doit pas déclencher de baisse.
+            if (fps < this.settings.minFps - 1) {
+                this.fastWindows = 0;
+                if (this.qualityLevel === QUALITY_LEVELS.length - 1) return;
+                this.qualityLevel++;
+                this.retryAt = now + this.retryDelay;
+                this.retryDelay *= 2;
+                return;
+            }
+            this.fastWindows = fps >= this.settings.minFps * RAISE_MARGIN ? this.fastWindows + 1 : 0;
+            if (this.qualityLevel > 0 && this.fastWindows >= RAISE_WINDOWS && now >= this.retryAt) {
+                this.fastWindows = 0;
+                this.qualityLevel--;
+            }
+        }
+
+        // Faux tant que les shaders des passes se compilent.
+        isReady() {
+            return !this.buffers || Object.values(this.effects).every(wrapper => wrapper.effect.isReady());
         }
 
         ensureBuffers(width, height) {
