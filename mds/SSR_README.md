@@ -24,7 +24,7 @@ Réglages globaux, dans `window.ssrRenderer.settings` ou sous la clé `ssr` de `
 |---|---|---|
 | `maxSteps` | `192` | Échantillons par rayon |
 | `resolution` | `1` | Échelle des buffers par rapport au canvas |
-| `maxPixels` | `800000` | Plafond de pixels des buffers, principal réglage de coût. Ignoré pendant un shooting, qui utilise 2048² pixels |
+| `maxPixels` | `1000000` | Plafond de pixels des buffers, principal réglage de coût. Ignoré pendant un shooting, qui utilise 2048² pixels |
 | `minFps` | `30` | Seuil de la qualité automatique. `0` la désactive |
 
 ### Qualité automatique
@@ -66,7 +66,7 @@ RTX 5070 Laptop, canvas de 2008 × 1620, scène de test de 4 objets, SSR sur le 
 | Sans SSR | 1,4 ms |
 | 2,2 M pixels | 5,6 ms |
 | 2,2 M pixels, `maxSteps: 48` | 4,4 ms |
-| 0,8 M pixels (défaut) | 2,8 ms |
+| 0,8 M pixels | 2,8 ms |
 | 0,4 M pixels | 2,3 ms |
 
 Portée, épaisseur et fondu ne changent presque pas le coût. Aucun test n'a été fait sur mobile ou GPU intégré. Pour alléger, baisser `maxPixels`, puis `maxSteps`.

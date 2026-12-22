@@ -13,7 +13,7 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ### Modifié
 - **Rendu à la demande** : la scène n'est plus redessinée en continu quand rien ne bouge. Un code externe qui modifie la scène appelle `window.requestRender()` ; sinon le changement apparaît en 0,5 s au plus.
-- **SSR** : 0,8 million de pixels par défaut au lieu de 2,2.
+- **SSR** : 1 million de pixels par défaut au lieu de 2,2.
 
 ## [2.7.0] - 2024-12-XX - Système de Points de Vue et Améliorations Caméra
 

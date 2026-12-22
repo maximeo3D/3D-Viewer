@@ -38,7 +38,7 @@
             this.settings = Object.assign({
                 maxSteps: 192,        // échantillons par rayon
                 resolution: 1,        // échelle des buffers par rapport au canvas
-                maxPixels: 800000,    // plafond, principal réglage de coût
+                maxPixels: 1000000,   // plafond, principal réglage de coût
                 minFps: 30            // sous ce seuil, la résolution des reflets baisse. 0 = qualité fixe
             }, settings);
             this.qualityLevel = 0;
