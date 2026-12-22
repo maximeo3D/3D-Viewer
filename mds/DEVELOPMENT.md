@@ -11,6 +11,7 @@ Documentation technique complète du projet 3D Viewer avec éditeur de matériau
 ├── scene.js                   # Logique 3D, contrôles personnalisés, TagManager
 ├── tweakpaneManager.js        # Interface utilisateur Tweakpane moderne
 ├── engravingManager.js        # Gestionnaire de gravure dynamique avec polices
+├── ssr/                       # Reflets en temps réel (voir SSR_README.md)
 ├── styles.css                 # Styles CSS avec polices personnalisées
 ├── serve.ps1                  # Serveur PowerShell HTTP
 ├── start-server.bat           # Script de démarrage Windows

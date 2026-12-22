@@ -28,7 +28,7 @@ L’`index.html` généré pointe le moteur vers une adresse versionnée, par ex
 https://cdn.jsdelivr.net/gh/<compte>/3D-Viewer@v1.2.0/scene.js
 ```
 
-Même schéma pour `engravingManager.js`, `viewerApi.js` et `styles.css`.
+Même schéma pour `engravingManager.js`, `ssr/*.js`, `viewerApi.js` et `styles.css`.
 
 Le numéro de version est obligatoire. Un viewer déjà livré continue d’utiliser `v1.2.0` si la plateforme évolue. Un nouveau clic sur Create Viewer prend la version du moment.
 

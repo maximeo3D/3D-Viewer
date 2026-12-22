@@ -429,6 +429,18 @@ function applySubSurface(pbr, config, scene) {
     applyOptionalTexture(ss, 'thicknessTexture', config.subSurfaceThicknessTexture, scene);
 }
 
+function applySSR(pbr, config) {
+    const plugin = window.SSRRenderer && window.SSRRenderer.pluginOf(pbr);
+    if (!plugin) return;
+    plugin.configure({
+        enabled: !!config.ssrEnabled,
+        intensity: config.ssrIntensity !== undefined ? config.ssrIntensity : 1,
+        distance: config.ssrDistance !== undefined ? config.ssrDistance : 1,
+        thickness: config.ssrThickness !== undefined ? config.ssrThickness : 0.05,
+        edgeFade: config.ssrEdgeFade !== undefined ? config.ssrEdgeFade : 0.1
+    });
+}
+
 function isEngravingTexture(texture) {
     if (!texture) return false;
     const manager = window.engravingManager;
@@ -608,6 +620,7 @@ function createPBRMaterial(materialConfig, scene, materialName) {
     applyAnisotropy(pbr, finalMaterialConfig);
     applySheen(pbr, finalMaterialConfig);
     applySubSurface(pbr, finalMaterialConfig, scene);
+    applySSR(pbr, finalMaterialConfig);
 
     // === TEXTURE TRANSFORMATIONS ===
     // Apply transformations to all textures except lightmap
@@ -718,6 +731,9 @@ const createScene = async function() {
     // Create the scene
     scene = new BABYLON.Scene(engine);
     scene.useRightHandedSystem = true; // Mode right-handed pour compatibilité Blender
+
+    // Avant tout matériau : le SSR s'ajoute aux matériaux PBR à leur création
+    if (window.SSRRenderer) window.ssrRenderer = new window.SSRRenderer(scene, config.ssr);
     
     // Create a camera with config values
     camera = new BABYLON.ArcRotateCamera("camera", config.camera.alpha, config.camera.beta, config.camera.radius, BABYLON.Vector3.Zero(), scene);
@@ -1247,6 +1263,10 @@ const createScene = async function() {
         if (window.setCameraTargetGizmoVisible) window.setCameraTargetGizmoVisible(false);
         scene.clearColor = new BABYLON.Color4(0, 0, 0, 0);
         if (environmentSkybox) environmentSkybox.setEnabled(false);
+        // Reflets calculés à la résolution de l'image finale, au lieu du plafond temps réel
+        const ssrSettings = window.ssrRenderer && window.ssrRenderer.settings;
+        const prevSsrPixels = ssrSettings && ssrSettings.maxPixels;
+        if (ssrSettings) ssrSettings.maxPixels = Math.max(prevSsrPixels, size * size);
         shootingJob = (async () => {
             try {
                 const dataUrl = await BABYLON.Tools.CreateScreenshotUsingRenderTargetAsync(
@@ -1260,6 +1280,7 @@ const createScene = async function() {
                 return hi === size ? dataUrl : await downscaleSquare(dataUrl, size);
             } finally {
                 camera.fovMode = prevFovMode;
+                if (ssrSettings) ssrSettings.maxPixels = prevSsrPixels;
                 scene.clearColor = prevClear;
                 if (environmentSkybox) environmentSkybox.setEnabled(restoreSky);
                 if (window.setCameraTargetGizmoVisible) window.setCameraTargetGizmoVisible(restoreGizmo);

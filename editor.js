@@ -80,6 +80,12 @@
                 subSurfaceThickness: 1,
                 subSurfaceThicknessTexture: 'None'
             }
+        },
+        {
+            id: 'ssr',
+            label: 'SSR',
+            keys: ['ssrEnabled', 'ssrIntensity', 'ssrDistance', 'ssrThickness', 'ssrEdgeFade'],
+            defaults: { ssrEnabled: true, ssrIntensity: 1, ssrDistance: 1, ssrThickness: 0.05, ssrEdgeFade: 0.1 }
         }
     ];
     const EXTRA_PARAM_KEYS = EXTRA_PARAMS.flatMap(item => item.keys);
@@ -378,6 +384,7 @@
         state.paramPicker = false;
         state.renameMaterial = false;
         state.rulebarOpen = false;
+        resetSsrDebug();
         syncTabHash();
         render();
     }
@@ -541,6 +548,7 @@
         const extras = extraParamList(mat).filter(item => item !== spec.id);
         if (extras.length) mat.extraParams = extras;
         else delete mat.extraParams;
+        if (spec.id === 'ssr') resetSsrDebug();
         state.paramPicker = false;
         window.refreshMaterials();
         render();
@@ -745,6 +753,20 @@
             ${state.material ? renderMaterialForm(state.material) : ''}`;
     }
 
+    // Vue de contrôle globale, jamais enregistrée dans le projet.
+    function ssrDebugField() {
+        const renderer = window.ssrRenderer;
+        if (!renderer) return '';
+        if (!renderer.supported) return '<p>SSR non pris en charge par ce navigateur.</p>';
+        const options = window.SSRRenderer.DEBUG_MODES.map((label, index) =>
+            `<option value="${index}" ${index === renderer.debugMode ? 'selected' : ''}>${esc(label)}</option>`
+        ).join('');
+        return `<label class="field">Vue de debug (non enregistrée)<select data-ssr-debug>${options}</select></label>`;
+    }
+    function resetSsrDebug() {
+        if (window.ssrRenderer) window.ssrRenderer.setDebugMode(0);
+    }
+
     function renderMaterialForm(name) {
         const raw = materials().materials[name];
         const view = resolvedMaterial(name);
@@ -851,6 +873,14 @@
                 slider('subSurfaceIntensity', 'Intensité', 0, 1, 0.01),
                 slider('subSurfaceThickness', 'Épaisseur', 0, 5, 0.05),
                 textureField('subSurfaceThicknessTexture', 'Thickness Map')
+            ].join(''),
+            ssr: () => [
+                toggle('ssrEnabled', 'Activer'),
+                slider('ssrIntensity', 'Intensité', 0, 1, 0.01),
+                slider('ssrDistance', 'Portée (× taille de la scène)', 0.05, 2, 0.05),
+                slider('ssrThickness', 'Épaisseur (× taille de la scène)', 0.001, 0.3, 0.001),
+                slider('ssrEdgeFade', 'Fondu aux bords', 0, 0.5, 0.01),
+                ssrDebugField()
             ].join('')
         };
         const addedExtras = EXTRA_PARAMS.filter(spec => hasExtraParam(raw, spec.id)).map(spec => {
@@ -1556,7 +1586,12 @@
         }
         if (target.id === 'material-select') {
             state.material = target.value;
+            resetSsrDebug();
             render();
+            return;
+        }
+        if (target.dataset.ssrDebug !== undefined) {
+            window.ssrRenderer.setDebugMode(target.value);
             return;
         }
         if (target.dataset.inheritKey !== undefined) {
@@ -2555,6 +2590,9 @@
     <script src="https://cdn.jsdelivr.net/npm/tweakpane@3.1.10/dist/tweakpane.min.js"><\/script>
     <script src="${ENGINE_CDN}/tweakpaneManager.js"><\/script>
     <script src="${ENGINE_CDN}/engravingManager.js"><\/script>
+    <script src="${ENGINE_CDN}/ssr/ssrShaders.js"><\/script>
+    <script src="${ENGINE_CDN}/ssr/ssrMaterialPlugin.js"><\/script>
+    <script src="${ENGINE_CDN}/ssr/ssrRenderer.js"><\/script>
 </head>
 <body>
     <div class="container">

@@ -5,6 +5,11 @@ Toutes les modifications notables de ce projet seront documentées dans ce fichi
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+### Ajouté
+- **Reflets en temps réel (SSR)** : nouveau paramètre SSR sur les matériaux, avec vues de debug dans l'éditeur. Voir `SSR_README.md`.
+
 ## [2.7.0] - 2024-12-XX - Système de Points de Vue et Améliorations Caméra
 
 ### 🎉 Ajouté
