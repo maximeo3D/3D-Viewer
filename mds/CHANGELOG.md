@@ -10,6 +10,7 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 ### Ajouté
 - **Reflets en temps réel (SSR)** : nouveau paramètre SSR sur les matériaux, avec vues de debug dans l'éditeur. Voir `SSR_README.md`.
 - **Qualité automatique des reflets** : leur résolution baisse sous 30 fps et remonte quand il y a de la marge.
+- **Compteur d'images par seconde** en haut à droite de la vue 3D. Estompé quand le rendu est en pause.
 
 ### Modifié
 - **Rendu à la demande** : la scène n'est plus redessinée en continu quand rien ne bouge. Un code externe qui modifie la scène appelle `window.requestRender()` ; sinon le changement apparaît en 0,5 s au plus.

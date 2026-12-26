@@ -2086,6 +2086,7 @@ engine.runRenderLoop(function() {
     if (scene) {
         const now = performance.now();
         const render = shouldRender(now);
+        const continuous = render && previousTickRendered;
         // Seules deux images dessinées de suite donnent une cadence réelle.
         if (render && previousTickRendered && window.ssrRenderer && !viewerLoading) {
             const duration = now - previousTickTime;
@@ -2093,9 +2094,15 @@ engine.runRenderLoop(function() {
         }
         previousTickTime = now;
         previousTickRendered = render;
-        if (!render) return;
+        if (!render) {
+            // Rendu en pause : le compteur garde la dernière cadence mesurée.
+            if (!fpsMeter.classList.contains('is-paused')) showFps(now, true);
+            return;
+        }
         lastRenderTime = now;
         scene.render();
+        // Les images isolées du rendu en pause ne comptent pas dans la cadence.
+        if (continuous) countFpsFrame(now);
         
         // Synchroniser l'animation avec la rotation de l'objet "Fleche"
         if (scene.animationGroups && scene.animationGroups.length > 0 && window.loadedModels && window.loadedModels.has("Fleche")) {
@@ -2127,6 +2134,30 @@ engine.runRenderLoop(function() {
         }
     }
 });
+
+// Compteur d'images par seconde, en haut à droite de la vue 3D.
+// Il compte les images réellement dessinées, sur une demi-seconde de rendu continu.
+const fpsMeter = document.createElement('div');
+fpsMeter.className = 'fps-meter';
+fpsMeter.setAttribute('aria-hidden', 'true');
+fpsMeter.textContent = '— fps';
+canvas.parentElement.appendChild(fpsMeter);
+let fpsFrames = 0;
+let fpsSince = 0;
+
+function countFpsFrame(now) {
+    if (!fpsFrames) fpsSince = now;
+    fpsFrames++;
+    if (now - fpsSince >= 500) showFps(now, false);
+}
+
+function showFps(now, paused) {
+    const elapsed = now - fpsSince;
+    // Une seule image ne donne pas de cadence : garder la dernière valeur affichée.
+    if (fpsFrames > 1 && elapsed > 0) fpsMeter.textContent = `${Math.round((fpsFrames - 1) * 1000 / elapsed)} fps`;
+    fpsMeter.classList.toggle('is-paused', paused);
+    fpsFrames = 0;
+}
 
 // Handle browser/canvas resize events
 function requestViewerResize() {
