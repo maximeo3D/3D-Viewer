@@ -58,7 +58,9 @@
         updateMesh(mesh) {
             // Matrice du monde = échelle, puis rotation, puis translation. L'échelle est appliquée à la géométrie,
             // sinon une pierre étirée aurait des angles faux.
-            const m = mesh.computeWorldMatrix().m;
+            // force = true : tourner la racine du modèle ne marque pas toujours les enfants comme modifiés.
+            // Sans cela, la matrice lue ici a une image de retard sur celle utilisée pour dessiner le mesh.
+            const m = mesh.computeWorldMatrix(true).m;
             const scale = [0, 4, 8].map(row => Math.hypot(m[row], m[row + 1], m[row + 2]) || 1);
             const key = `${mesh.geometry.uniqueId}:${scale.map(value => value.toPrecision(5)).join()}`;
             let data = this.meshes.get(mesh);

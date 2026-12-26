@@ -14,6 +14,7 @@ Gem simule la réfraction dans une pierre taillée : lumière déviée, rebonds 
 | Dispersion (feu) | `gemDispersion` | `0.044` | Écart d'indice entre les raies B et G, comme dans les tables de gemmologie |
 | Couleur de transmission | `gemColor` | `#ffffff` | Couleur de la lumière après un trajet d'un diamètre de pierre |
 | Absorption | `gemAbsorption` | `1` | Force de cette couleur |
+| Ombre de l'observateur | `gemObserver` | `1` | Assombrit les rayons renvoyés vers l'œil. C'est elle qui dessine l'étoile sombre du diamant. `0` la désactive |
 | Rebonds internes | `gemBounces` | `6` | De 1 à 12 |
 | Lissage | `gemSamples` | `2` | Rayons par pixel, de 1 à 4 |
 
@@ -31,7 +32,8 @@ Les indices et dispersions des préréglages sont des valeurs usuelles de gemmol
 2. **Entrée** : Snell-Descartes et Fresnel exact sur la facette visible.
 3. **Rebonds** : intersection avec la facette suivante, absorption de Beer-Lambert sur le segment, part transmise lue dans la HDRI, reste réfléchi. Arrêt sous 1 % d'énergie.
 4. **Dispersion** : trois rayons (R, V, B), avec leurs indices propres (Cauchy à deux termes ; 630, 532 et 465 nm).
-5. **Composition** dans le shader PBR, en couleur linéaire.
+5. **Observateur** : un rayon qui ressort à moins de 15° environ de la direction de l'œil est assombri, car celui qui regarde cache la lumière à cet endroit. L'ombre suit la caméra.
+6. **Composition** dans le shader PBR, en couleur linéaire.
 
 | Fichier | Rôle |
 |---|---|
@@ -49,7 +51,13 @@ Les indices et dispersions des préréglages sont des valeurs usuelles de gemmol
 - **Lissage par rayons supplémentaires** : le MSAA ne lisse que le contour, pas les facettes vues à travers la pierre.
 - **Couleur relative à la taille** : elle ne dépend pas de l'unité du modèle.
 
+## Étoile du diamant
+
+L'étoile à 8 branches se voit de face, sur un brillant rond bien proportionné. Sa forme vient de la géométrie du mesh : plus les facettes basses du pavillon (lower halves) descendent vers la pointe, plus les branches sont fines. À 60 % de la profondeur du pavillon elles sont larges ; vers 77 % elles ont la finesse des photos de diamants « Hearts & Arrows ».
+
 ## Vérifications
+
+Trajet interne comparé à un calcul de référence en double précision, sur un brillant de 153 facettes, de 1 à 6 rebonds et sous 3 angles : au moins 99,7 % des points à moins de 0,02 rayon d'écart, le reste sur les arêtes. Ce test est à refaire après toute modification de `gemIntersect` : les deux suivants ne voient pas une erreur de position.
 
 Pixels comparés avec et sans la pierre devant un fond qui montre la HDRI :
 
@@ -74,7 +82,9 @@ RTX 5070 Laptop, canvas de 2008 × 1620, bague avec 6 diamants et 1 saphir. Temp
 | 12 | 1 | 1,6 ms |
 | 12 | 4 | 6,4 ms |
 
-Avec le SSR sur le métal : 1,3 ms sans Gem, 3,2 ms avec. Préparation des 7 pierres : 11 ms, une fois. Le coût dépend de la surface des pierres à l'écran, du nombre de facettes, des rebonds et du lissage. Pour alléger, baisser d'abord le lissage. La qualité automatique du SSR n'agit pas sur Gem. Aucun test sur mobile ou GPU intégré.
+Avec le SSR sur le métal : 1,3 ms sans Gem, 3,2 ms avec. Préparation des 7 pierres : 11 ms, une fois. Un brillant seul de 153 facettes, 6 rebonds, lissage 2 : 2 ms à la distance normale, 23 ms s'il remplit la hauteur de l'écran.
+
+Le coût dépend de la surface des pierres à l'écran, du nombre de facettes, des rebonds et du lissage. Pour alléger, baisser d'abord le lissage. La qualité automatique du SSR n'agit pas sur Gem. Aucun test sur mobile ou GPU intégré.
 
 ## Limites connues
 

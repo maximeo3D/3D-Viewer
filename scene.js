@@ -456,7 +456,8 @@ function applyGem(pbr, config) {
         color: config.gemColor || '#ffffff',
         absorption: config.gemAbsorption !== undefined ? config.gemAbsorption : 1,
         bounces: config.gemBounces !== undefined ? config.gemBounces : 6,
-        samples: config.gemSamples !== undefined ? config.gemSamples : 2
+        samples: config.gemSamples !== undefined ? config.gemSamples : 2,
+        observer: config.gemObserver !== undefined ? config.gemObserver : 1
     });
     if (!enabled) return;
     pbr.metallic = 0;

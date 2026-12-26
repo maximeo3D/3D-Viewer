@@ -90,8 +90,8 @@
         {
             id: 'gem',
             label: 'Gem',
-            keys: ['gemEnabled', 'gemIOR', 'gemDispersion', 'gemColor', 'gemAbsorption', 'gemBounces', 'gemSamples'],
-            defaults: { gemEnabled: true, gemIOR: 2.417, gemDispersion: 0.044, gemColor: '#ffffff', gemAbsorption: 1, gemBounces: 6, gemSamples: 2 },
+            keys: ['gemEnabled', 'gemIOR', 'gemDispersion', 'gemColor', 'gemAbsorption', 'gemObserver', 'gemBounces', 'gemSamples'],
+            defaults: { gemEnabled: true, gemIOR: 2.417, gemDispersion: 0.044, gemColor: '#ffffff', gemAbsorption: 1, gemObserver: 1, gemBounces: 6, gemSamples: 2 },
             // Un matériau nommé Sapphire démarre avec les réglages du saphir.
             defaultsFor: (name) => window.GemLibrary.valuesOf(window.GemLibrary.guess(name))
         }
@@ -829,6 +829,10 @@
     function renderMaterialForm(name) {
         const raw = materials().materials[name];
         const view = resolvedMaterial(name);
+        // Matériau enregistré avant l'ajout d'un réglage : afficher la valeur par défaut utilisée au rendu, pas 0.
+        EXTRA_PARAMS.filter(spec => hasExtraParam(view, spec.id)).forEach(spec => spec.keys.forEach(key => {
+            if (view[key] === undefined) view[key] = extraParamValue(name, spec, key);
+        }));
         const parents = ['none'].concat(materialNames().filter(item => item !== name && !isDescendant(item, name))).map(item =>
             `<option value="${esc(item)}" ${view.parent === item ? 'selected' : ''}>${esc(item)}</option>`
         ).join('');
@@ -949,6 +953,7 @@
                 slider('gemDispersion', 'Dispersion (feu)', 0, 0.3, 0.001),
                 colorField('gemColor', 'Couleur de transmission', view.gemColor || '#ffffff'),
                 slider('gemAbsorption', 'Absorption', 0, 4, 0.05),
+                slider('gemObserver', 'Ombre de l\'observateur', 0, 1, 0.05),
                 slider('gemBounces', 'Rebonds internes', 1, 12, 1),
                 slider('gemSamples', 'Lissage (rayons par pixel)', 1, 4, 1),
                 gemDebugField()

@@ -31,19 +31,24 @@ vec3 gemSurfaceNormal(int first, int count, vec3 p, vec3 I, float margin) {
 }
 // Convex volume: a ray leaves through the nearest plane it is heading to.
 void gemIntersect(int first, int count, mat3 P, mat3 D, out vec3 t, out mat3 N) {
-    t = vec3(1.0e6);
-    N = mat3(0.0);
+    t = vec3(4.0);      // longer than any path: the stone fits in a sphere of radius 1
+    vec3 hit = vec3(0.0);
     for (int i = 0; i < ${window.GemGeometry.MAX_FACETS}; i++) {
         if (i >= count) break;
         vec4 facet = gemTexel(first + i);
         vec3 slope = facet.xyz * D;
         vec3 travel = (facet.w - facet.xyz * P) / max(slope, 1.0e-5);
-        vec3 closer = vec3(greaterThan(slope, vec3(1.0e-5))) * vec3(lessThan(travel, t));
+        travel = mix(vec3(4.0), travel, greaterThan(slope, vec3(1.0e-5)));
+        // mix() with booleans selects a value. The float version blends, which rounds the distance.
+        bvec3 closer = lessThan(travel, t);
         t = mix(t, travel, closer);
-        N[0] = mix(N[0], facet.xyz, closer.x);
-        N[1] = mix(N[1], facet.xyz, closer.y);
-        N[2] = mix(N[2], facet.xyz, closer.z);
+        hit = mix(hit, vec3(float(i)), closer);
     }
+    N = mat3(
+        gemTexel(first + int(hit.x + 0.5)).xyz,
+        gemTexel(first + int(hit.y + 0.5)).xyz,
+        gemTexel(first + int(hit.z + 0.5)).xyz
+    );
     // Rounding can leave a point just outside, near an edge.
     t = clamp(t, 0.0, 2.0);
 }
@@ -69,6 +74,14 @@ vec3 gemTransmittance(vec3 absorption, vec3 path) {
 `;
 
     const ENVIRONMENT = `
+// Direction from the stone to the eye.
+vec3 gemToEye;
+// The observer stands in front of the light: rays going back to him are dark.
+// This is what draws the dark star of a well cut diamond seen from above.
+float gemObserverShade(vec3 gemDirection) {
+    float shade = smoothstep(gemObserver.y, gemObserver.z, dot(gemDirection, gemToEye));
+    return 1.0 - gemObserver.x * shade;
+}
 vec3 gemEnvironment(vec3 gemDirection) {
     vec3 coords = vec3(reflectionMatrix * vec4(gemRotation * gemDirection, 0.0));
 #ifdef INVERTCUBICMAP
@@ -84,7 +97,7 @@ vec3 gemEnvironment(vec3 gemDirection) {
 #ifdef GAMMAREFLECTION
     texel.rgb = toLinearSpace(texel.rgb);
 #endif
-    return texel.rgb * vReflectionInfos.x * vReflectionColor;
+    return texel.rgb * vReflectionInfos.x * vReflectionColor * gemObserverShade(gemDirection);
 }
 // One direction per channel.
 vec3 gemEnvironmentRGB(mat3 D) {
@@ -107,6 +120,7 @@ GemLight gemTrace(int first, int count, vec3 surface, vec3 eye, float margin, in
     light.inside = vec3(0.0);
     light.fresnel = vec3(0.0);
     vec3 I = normalize(surface - eye);
+    gemToEye = -I;
     vec3 facet = gemSurfaceNormal(first, count, surface, I, margin);
     float cosI = -dot(I, facet);
     // Back side of the stone: hidden by its front, no need to trace.
@@ -206,6 +220,7 @@ uniform vec3 gemOrigin;
 uniform vec3 gemIor;
 uniform vec3 gemAbsorption;
 uniform vec2 gemQuality;
+uniform vec3 gemObserver;   // strength, cosine of the outer edge, cosine of the inner edge
 uniform float gemDebug;
 ${GEOMETRY}
 ${OPTICS}
