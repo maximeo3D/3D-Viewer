@@ -442,6 +442,31 @@ function applySSR(pbr, config) {
     });
 }
 
+// Appelé en dernier : une pierre taillée est polie, non métallique et opaque pour le moteur de rendu
+// (ce qu'on voit au travers vient du tracé de rayons, pas du mélange avec la scène).
+function applyGem(pbr, config) {
+    const plugin = window.GemRenderer && window.GemRenderer.pluginOf(pbr);
+    if (!plugin) return;
+    const enabled = !!config.gemEnabled;
+    const ior = config.gemIOR !== undefined ? config.gemIOR : 2.417;
+    plugin.configure({
+        enabled,
+        ior,
+        dispersion: config.gemDispersion !== undefined ? config.gemDispersion : 0.044,
+        color: config.gemColor || '#ffffff',
+        absorption: config.gemAbsorption !== undefined ? config.gemAbsorption : 1,
+        bounces: config.gemBounces !== undefined ? config.gemBounces : 6,
+        samples: config.gemSamples !== undefined ? config.gemSamples : 2
+    });
+    if (!enabled) return;
+    pbr.metallic = 0;
+    pbr.roughness = 0;
+    pbr.alpha = 1;
+    pbr.indexOfRefraction = ior;
+    pbr.transparencyMode = BABYLON.PBRMaterial.PBRMATERIAL_OPAQUE;
+    pbr.needDepthPrePass = false;
+}
+
 function isEngravingTexture(texture) {
     if (!texture) return false;
     const manager = window.engravingManager;
@@ -640,6 +665,8 @@ function createPBRMaterial(materialConfig, scene, materialName) {
 
     // Enable depth pre-pass to avoid transparency artifacts
     pbr.needDepthPrePass = true;
+
+    applyGem(pbr, finalMaterialConfig);
     
     return pbr;
 }
@@ -736,6 +763,7 @@ const createScene = async function() {
 
     // Avant tout matériau : le SSR s'ajoute aux matériaux PBR à leur création
     if (window.SSRRenderer) window.ssrRenderer = new window.SSRRenderer(scene, config.ssr);
+    if (window.GemRenderer) window.gemRenderer = new window.GemRenderer(scene);
     
     // Create a camera with config values
     camera = new BABYLON.ArcRotateCamera("camera", config.camera.alpha, config.camera.beta, config.camera.radius, BABYLON.Vector3.Zero(), scene);

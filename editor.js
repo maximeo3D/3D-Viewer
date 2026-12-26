@@ -86,6 +86,14 @@
             label: 'SSR',
             keys: ['ssrEnabled', 'ssrIntensity', 'ssrDistance', 'ssrThickness', 'ssrEdgeFade'],
             defaults: { ssrEnabled: true, ssrIntensity: 1, ssrDistance: 1, ssrThickness: 0.05, ssrEdgeFade: 0.1 }
+        },
+        {
+            id: 'gem',
+            label: 'Gem',
+            keys: ['gemEnabled', 'gemIOR', 'gemDispersion', 'gemColor', 'gemAbsorption', 'gemBounces', 'gemSamples'],
+            defaults: { gemEnabled: true, gemIOR: 2.417, gemDispersion: 0.044, gemColor: '#ffffff', gemAbsorption: 1, gemBounces: 6, gemSamples: 2 },
+            // Un matériau nommé Sapphire démarre avec les réglages du saphir.
+            defaultsFor: (name) => window.GemLibrary.valuesOf(window.GemLibrary.guess(name))
         }
     ];
     const EXTRA_PARAM_KEYS = EXTRA_PARAMS.flatMap(item => item.keys);
@@ -384,7 +392,7 @@
         state.paramPicker = false;
         state.renameMaterial = false;
         state.rulebarOpen = false;
-        resetSsrDebug();
+        resetDebugViews();
         syncTabHash();
         render();
     }
@@ -520,7 +528,8 @@
     function extraParamValue(name, spec, key) {
         const view = resolvedMaterial(name);
         if (view[key] !== undefined) return view[key];
-        return spec.defaults[key];
+        const specific = spec.defaultsFor ? spec.defaultsFor(name) : {};
+        return specific[key] !== undefined ? specific[key] : spec.defaults[key];
     }
     function addMaterialParam(id) {
         const spec = extraParam(id);
@@ -548,7 +557,7 @@
         const extras = extraParamList(mat).filter(item => item !== spec.id);
         if (extras.length) mat.extraParams = extras;
         else delete mat.extraParams;
-        if (spec.id === 'ssr') resetSsrDebug();
+        if (spec.id === 'ssr' || spec.id === 'gem') resetDebugViews();
         state.paramPicker = false;
         window.refreshMaterials();
         render();
@@ -763,8 +772,58 @@
         ).join('');
         return `<label class="field">Vue de debug (non enregistrée)<select data-ssr-debug>${options}</select></label>`;
     }
-    function resetSsrDebug() {
+    function resetDebugViews() {
         if (window.ssrRenderer) window.ssrRenderer.setDebugMode(0);
+        if (window.gemRenderer) window.gemRenderer.setDebugMode(0);
+    }
+
+    const GEM_OPTIC_KEYS = ['gemIOR', 'gemDispersion', 'gemColor', 'gemAbsorption'];
+    function gemPresetOptions(view) {
+        const current = window.GemLibrary.match(view);
+        return (current ? '' : '<option value="" selected>Personnalisé</option>') + window.GemLibrary.PRESETS.map(preset =>
+            `<option value="${preset.id}" ${current === preset ? 'selected' : ''}>${esc(preset.label)}</option>`
+        ).join('');
+    }
+    function gemPresetField(raw, view) {
+        const locked = GEM_OPTIC_KEYS.every(key => paramLocked(raw, key)) ? ' disabled' : '';
+        return `<label class="field">Pierre<select data-gem-preset${locked}>${gemPresetOptions(view)}</select></label>`;
+    }
+    function syncGemPreset() {
+        const select = document.querySelector('#panel [data-gem-preset]');
+        if (select && state.material) select.innerHTML = gemPresetOptions(resolvedMaterial(state.material));
+    }
+    function applyGemPreset(id) {
+        const preset = window.GemLibrary.PRESETS.find(item => item.id === id);
+        const mat = state.material && materials().materials[state.material];
+        if (!preset || !mat) return;
+        Object.entries(window.GemLibrary.valuesOf(preset)).forEach(([key, value]) => {
+            if (!paramLocked(mat, key)) mat[key] = value;
+        });
+        window.refreshMaterials();
+        render();
+    }
+    // État des pierres détectées dans les meshes qui utilisent ce matériau.
+    function gemReportField(name) {
+        const renderer = window.gemRenderer;
+        if (!renderer) return '';
+        if (!renderer.supported) return '<p>Gem non pris en charge par ce navigateur.</p>';
+        const { stones, rejected } = renderer.report(name);
+        const plural = (count, word) => `${count} ${word}${count > 1 ? 's' : ''}`;
+        if (!stones.length && !rejected.length) return '<p>Aucun mesh actif n\'utilise ce matériau.</p>';
+        const facets = stones.map(stone => stone.facets);
+        const range = facets.length ? [...new Set([Math.min(...facets), Math.max(...facets)])].join(' à ') : '';
+        const found = stones.length ? `<p>${plural(stones.length, 'pierre')} (${range} facettes)</p>` : '';
+        const reasons = [...new Set(rejected.map(stone => `${stone.mesh} : ${stone.problem}`))].map(esc).join('<br>');
+        const refused = rejected.length ? `<p>${plural(rejected.length, 'volume')} sans réfraction<br>${reasons}</p>` : '';
+        return found + refused;
+    }
+    function gemDebugField() {
+        const renderer = window.gemRenderer;
+        if (!renderer || !renderer.supported) return '';
+        const options = window.GemRenderer.DEBUG_MODES.map((label, index) =>
+            `<option value="${index}" ${index === renderer.debugMode ? 'selected' : ''}>${esc(label)}</option>`
+        ).join('');
+        return `<label class="field">Vue de debug (non enregistrée)<select data-gem-debug>${options}</select></label>`;
     }
 
     function renderMaterialForm(name) {
@@ -881,6 +940,18 @@
                 slider('ssrThickness', 'Épaisseur (× taille de la scène)', 0.001, 0.3, 0.001),
                 slider('ssrEdgeFade', 'Fondu aux bords', 0, 0.5, 0.01),
                 ssrDebugField()
+            ].join(''),
+            gem: () => [
+                toggle('gemEnabled', 'Activer'),
+                gemReportField(name),
+                gemPresetField(raw, view),
+                slider('gemIOR', 'Indice de réfraction', 1.3, 3, 0.001),
+                slider('gemDispersion', 'Dispersion (feu)', 0, 0.3, 0.001),
+                colorField('gemColor', 'Couleur de transmission', view.gemColor || '#ffffff'),
+                slider('gemAbsorption', 'Absorption', 0, 4, 0.05),
+                slider('gemBounces', 'Rebonds internes', 1, 12, 1),
+                slider('gemSamples', 'Lissage (rayons par pixel)', 1, 4, 1),
+                gemDebugField()
             ].join('')
         };
         const addedExtras = EXTRA_PARAMS.filter(spec => hasExtraParam(raw, spec.id)).map(spec => {
@@ -1440,6 +1511,7 @@
         mat[key] = value;
         window.refreshMaterials();
         markOwn(key);
+        if (GEM_OPTIC_KEYS.includes(key)) syncGemPreset();
     }
 
     function onInput(event) {
@@ -1586,12 +1658,20 @@
         }
         if (target.id === 'material-select') {
             state.material = target.value;
-            resetSsrDebug();
+            resetDebugViews();
             render();
             return;
         }
         if (target.dataset.ssrDebug !== undefined) {
             window.ssrRenderer.setDebugMode(target.value);
+            return;
+        }
+        if (target.dataset.gemDebug !== undefined) {
+            window.gemRenderer.setDebugMode(target.value);
+            return;
+        }
+        if (target.dataset.gemPreset !== undefined) {
+            applyGemPreset(target.value);
             return;
         }
         if (target.dataset.inheritKey !== undefined) {
@@ -2593,6 +2673,11 @@
     <script src="${ENGINE_CDN}/ssr/ssrShaders.js"><\/script>
     <script src="${ENGINE_CDN}/ssr/ssrMaterialPlugin.js"><\/script>
     <script src="${ENGINE_CDN}/ssr/ssrRenderer.js"><\/script>
+    <script src="${ENGINE_CDN}/gem/gemLibrary.js"><\/script>
+    <script src="${ENGINE_CDN}/gem/gemGeometry.js"><\/script>
+    <script src="${ENGINE_CDN}/gem/gemShaders.js"><\/script>
+    <script src="${ENGINE_CDN}/gem/gemMaterialPlugin.js"><\/script>
+    <script src="${ENGINE_CDN}/gem/gemRenderer.js"><\/script>
 </head>
 <body>
     <div class="container">
