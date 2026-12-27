@@ -18,6 +18,7 @@ cp "$ROOT/index.html" \
 
 cp -a "$ROOT/ssr" "$DIST/ssr"
 cp -a "$ROOT/gem" "$DIST/gem"
+cp -a "$ROOT/ao" "$DIST/ao"
 
 # The published site has no /api/textures. Skip that request so the browser console stays clean.
 sed -i 's/this.useStaticTextureIndex = false;/this.useStaticTextureIndex = true;/' "$DIST/tweakpaneManager.js"

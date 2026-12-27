@@ -775,6 +775,7 @@
     function resetDebugViews() {
         if (window.ssrRenderer) window.ssrRenderer.setDebugMode(0);
         if (window.gemRenderer) window.gemRenderer.setDebugMode(0);
+        if (window.aoRenderer) window.aoRenderer.setDebugMode(0);
     }
 
     const GEM_OPTIC_KEYS = ['gemIOR', 'gemDispersion', 'gemColor', 'gemAbsorption'];
@@ -1203,7 +1204,36 @@
                 <button type="button" data-action="import-env">Importer .env / .hdr</button>
                 ${sliderField('Puissance', 'data-env="hdrExposure" data-kind="number"', 0, 5, 0.05, env.hdrExposure ?? 1, 'out-exposure')}
                 ${sliderField('Rotation', 'data-env="orientation" data-kind="number"', -180, 180, 1, env.orientation ?? 0, 'out-rotation')}
+                ${ambientOcclusionFields(env)}
             </div>`;
+    }
+
+    // Occlusion ambiante : réglages globaux, enregistrés avec l'environnement.
+    function ambientOcclusionFields(env) {
+        const renderer = window.aoRenderer;
+        if (!renderer) return '';
+        if (!renderer.supported) return '<p>Occlusion ambiante non prise en charge par ce navigateur.</p>';
+        const toggle = `<label class="env-visible"><input type="checkbox" data-env="aoEnabled" ${env.aoEnabled ? 'checked' : ''}> Occlusion ambiante (AO)</label>`;
+        if (!env.aoEnabled) return toggle;
+        const { PRESETS, DEFAULTS, DEBUG_MODES } = window.AORenderer;
+        const quality = env.aoQuality || DEFAULTS.quality;
+        const presets = Object.entries(PRESETS).map(([id, preset]) =>
+            `<option value="${id}" ${id === quality ? 'selected' : ''}>${esc(preset.label)}</option>`
+        ).join('');
+        const views = DEBUG_MODES.map((label, index) =>
+            `<option value="${index}" ${index === renderer.debugMode ? 'selected' : ''}>${esc(label)}</option>`
+        ).join('');
+        // Le rayon est en unités de scène : la course du curseur suit la taille du modèle.
+        const radius = env.aoRadius > 0 ? env.aoRadius : renderer.autoRadius;
+        const step = Number((10 ** (Math.floor(Math.log10(renderer.sceneSize)) - 3)).toPrecision(1));
+        const range = Math.max(renderer.sceneSize / 2, radius);
+        return `
+            ${toggle}
+            <label class="field">Qualité de l'AO<select data-env="aoQuality">${presets}</select></label>
+            ${sliderField('Intensité', 'data-env="aoIntensity" data-kind="number"', 0, 3, 0.05, env.aoIntensity ?? DEFAULTS.intensity, 'out-ao-intensity')}
+            ${sliderField('Rayon (unités de scène)', 'data-env="aoRadius" data-kind="number"', step, formatNum(range, step), step, radius, 'out-ao-radius')}
+            ${sliderField('Atténuation', 'data-env="aoFalloff" data-kind="number"', 0, 1, 0.05, env.aoFalloff ?? DEFAULTS.falloff, 'out-ao-falloff')}
+            <label class="field">Vue de debug (non enregistrée)<select data-ao-debug>${views}</select></label>`;
     }
 
     function renderCamera() {
@@ -1675,6 +1705,10 @@
             window.gemRenderer.setDebugMode(target.value);
             return;
         }
+        if (target.dataset.aoDebug !== undefined) {
+            window.aoRenderer.setDebugMode(target.value);
+            return;
+        }
         if (target.dataset.gemPreset !== undefined) {
             applyGemPreset(target.value);
             return;
@@ -1709,6 +1743,12 @@
         }
         if (target.dataset.env === 'visible') {
             window.applyEnvironment({ visible: target.checked }, { reloadTexture: false });
+            return;
+        }
+        if (target.dataset.env === 'aoEnabled') {
+            resetDebugViews();
+            window.applyEnvironment({ aoEnabled: target.checked }, { reloadTexture: false });
+            render();
             return;
         }
         if (target.dataset.env === 'file') {
@@ -2683,6 +2723,9 @@
     <script src="${ENGINE_CDN}/gem/gemShaders.js"><\/script>
     <script src="${ENGINE_CDN}/gem/gemMaterialPlugin.js"><\/script>
     <script src="${ENGINE_CDN}/gem/gemRenderer.js"><\/script>
+    <script src="${ENGINE_CDN}/ao/aoShaders.js"><\/script>
+    <script src="${ENGINE_CDN}/ao/aoMaterialPlugin.js"><\/script>
+    <script src="${ENGINE_CDN}/ao/aoRenderer.js"><\/script>
 </head>
 <body>
     <div class="container">

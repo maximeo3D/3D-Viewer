@@ -765,6 +765,7 @@ const createScene = async function() {
     // Avant tout matériau : le SSR s'ajoute aux matériaux PBR à leur création
     if (window.SSRRenderer) window.ssrRenderer = new window.SSRRenderer(scene, config.ssr);
     if (window.GemRenderer) window.gemRenderer = new window.GemRenderer(scene);
+    if (window.AORenderer) window.aoRenderer = new window.AORenderer(scene);
     
     // Create a camera with config values
     camera = new BABYLON.ArcRotateCamera("camera", config.camera.alpha, config.camera.beta, config.camera.radius, BABYLON.Vector3.Zero(), scene);
@@ -1536,6 +1537,7 @@ function applyEnvironmentSettings() {
     }
     syncEnvironmentVisibility();
     applyEnvironmentOrientation(env.orientation || 0);
+    if (window.aoRenderer) window.aoRenderer.configure(env);
 }
 
 function updateEnvironmentLive() {
@@ -1549,6 +1551,7 @@ function updateEnvironmentLive() {
     }
     syncEnvironmentVisibility();
     applyEnvironmentOrientation(env.orientation || 0);
+    if (window.aoRenderer) window.aoRenderer.configure(env);
 }
 
 window.applyEnvironment = function(partial, options) {
@@ -2092,7 +2095,8 @@ function shouldRender(now) {
     if (now < renderUntil) return true;
     if (now - lastRenderTime < RENDER_HEARTBEAT_MS) return false;
     // Textures ou shaders encore en chargement : continuer jusqu'à ce que l'image soit complète.
-    const ready = scene.isReady(false) && (!window.ssrRenderer || window.ssrRenderer.isReady());
+    const ready = scene.isReady(false) && (!window.ssrRenderer || window.ssrRenderer.isReady())
+        && (!window.aoRenderer || window.aoRenderer.isReady());
     if (!ready && now - lastRenderRequest < RENDER_MAX_WAIT_MS) renderUntil = now + RENDER_TAIL_MS;
     return true;
 }

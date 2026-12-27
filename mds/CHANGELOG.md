@@ -10,6 +10,7 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 ### Ajouté
 - **Reflets en temps réel (SSR)** : nouveau paramètre SSR sur les matériaux, avec vues de debug dans l'éditeur. Voir `SSR_README.md`.
 - **Pierres précieuses (Gem)** : nouveau paramètre Gem sur les matériaux (réfraction, rebonds internes, dispersion, couleur), avec 8 préréglages. Voir `GEM_README.md`.
+- **Occlusion ambiante (AO)** : nouveau réglage dans l'onglet Éclairage, sous la HDRI, avec 3 qualités et des vues de debug. Désactivée par défaut. Voir `AO_README.md`.
 - **Qualité automatique des reflets** : leur résolution baisse sous 30 fps et remonte quand il y a de la marge.
 - **Compteur d'images par seconde** en haut à droite de la vue 3D. Estompé quand le rendu est en pause.
 
