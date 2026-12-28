@@ -592,72 +592,31 @@ this.cameraFolder.add(initialPitch, 'pitch', -90, 90).name('Initial Pitch').onCh
 });
 ```
 
-### **5. Système de Visibilité par Mesh**
+### **5. Visibilité et matériaux par règle**
 
-#### **Configuration dans Assets/asset.js**
+Chaque règle de `Assets/asset.js` a des options, et chaque option liste ses meshes :
+
 ```javascript
-const assetConfiguration = {
-    models: [
-        {
-            name: "CubeSphere",
-            file: "cube-sphere.glb",
-            position: [0, 0, 0],
-            rotation: [0, 0, 0],
-            scale: [1, 1, 1],
-            meshes: [
-                {
-                    name: "Cube",
-                    visible: true,  // Contrôle individuel de visibilité
-                    materialSlot1: "red",
-                    materialSlot2: "blue"
-                },
-                {
-                    name: "Sphere",
-                    visible: false, // Mesh caché
-                    materialSlot1: "green"
-                }
-            ]
-        }
+{
+    id: "regle", label: "model",
+    options: [
+        { id: "option1", label: "plain", meshes: {
+            plain_ring: { materials: { gold: "white_gold" } },
+            center_stone: {}   // visible, avec le matériau Default
+        } }
     ]
-};
-```
-
-#### **Application dans scene.js**
-```javascript
-async function loadModels() {
-    if (!assetConfig || !assetConfig.models) return;
-    
-    for (const modelConfig of assetConfig.models) {
-        try {
-            const result = await BABYLON.SceneLoader.ImportMeshAsync("", "Assets/", modelConfig.file, scene);
-            
-            // Créer un groupe pour le modèle
-            const modelGroup = new BABYLON.TransformNode(`${modelConfig.name}_group`, scene);
-            modelGroup.position = new BABYLON.Vector3(...modelConfig.position);
-            modelGroup.rotation = new BABYLON.Vector3(...modelConfig.rotation);
-            modelGroup.scaling = new BABYLON.Vector3(...modelConfig.scale);
-            
-            // Appliquer la visibilité par mesh
-            result.meshes.forEach(mesh => {
-                const primitiveMatch = mesh.name.match(/_primitive(\d+)$/);
-                if (primitiveMatch) {
-                    const baseMeshName = mesh.name.split('_primitive')[0];
-                    const meshConfig = modelConfig.meshes.find(m => m.name === baseMeshName);
-                    
-                    if (meshConfig && meshConfig.visible !== undefined) {
-                        mesh.isVisible = meshConfig.visible;
-                    }
-                }
-            });
-            
-            // ... reste du code de chargement
-        } catch (error) {
-            console.error(`Error loading model ${modelConfig.file}:`, error);
-        }
-    }
 }
 ```
 
+- Un mesh est visible quand l'option choisie le contient.
+- Un mesh utilisé par plusieurs règles doit figurer dans l'option choisie de chacune. Une règle de couleur peut donc lister toutes les variantes d'un anneau sans les afficher ensemble.
+- Un mesh absent de toutes les options est masqué. Tant qu'aucune option ne contient de mesh, tout le modèle est visible.
+- Une zone de gravure doit aussi avoir un texte.
+- Un emplacement sans matériau reçoit `Default`, défini dans `scene.js` (`DEFAULT_MATERIAL`). Il n'est pas enregistré dans `materials.json`.
+- Si deux règles donnent un matériau au même emplacement, la dernière de la liste l'emporte.
+- Anciens projets : `visible: false` retire le mesh de l'option au chargement, `visible: true` est ignoré.
+
+Code : `TagManager.applySceneVisibility()` et `TagManager.reapplyMaterials()`.
 ### **6. Contrôle de Visibilité de Tweakpane**
 
 #### **Variable de Contrôle dans scene.js**

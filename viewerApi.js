@@ -140,10 +140,22 @@
         if (window.applyEngravingFontFaces) window.applyEngravingFontFaces(asset.fonts);
     }
 
+    // Anciens projets : "visible: false" devient l'absence du mesh dans l'option, sa présence suffit à l'afficher.
+    function dropVisibleFlags(asset) {
+        asset.rules.forEach(rule => (rule.options || []).forEach(option => {
+            Object.entries(option.meshes || {}).forEach(([meshName, effect]) => {
+                if (!effect) option.meshes[meshName] = {};
+                else if (effect.visible === false) delete option.meshes[meshName];
+                else delete effect.visible;
+            });
+        }));
+    }
+
     function ensureRules(asset) {
         if (!asset) return;
         migrateAsset(asset);
         asset.rules = asset.rules || [];
+        dropVisibleFlags(asset);
         asset.defaults = asset.defaults || { rules: {}, engravingText: '', engravingFont: 'Stencil' };
         asset.defaults.rules = asset.defaults.rules || {};
         ensureEngravings(asset);
@@ -159,11 +171,14 @@
         const option = (rule.options || []).find(item => item.id === optionId);
         if (!option) return;
         tagManager.ruleChoices[ruleId] = optionId;
-        Object.entries(option.meshes || {}).forEach(([meshName, effect]) => {
-            Object.entries((effect && effect.materials) || {}).forEach(([slotName, materialName]) => {
-                if (materialName) tagManager.applySlotMaterial(meshName, slotName, materialName);
-            });
-        });
+        applyChoices();
+    }
+
+    // Matériaux et visibilité, d'après les options choisies.
+    function applyChoices() {
+        const tagManager = window.tagManager;
+        if (!tagManager) return;
+        tagManager.reapplyMaterials();
         tagManager.applySceneVisibility();
         if (window.engravingManager && window.engravingManager.reapply) window.engravingManager.reapply();
     }
@@ -174,11 +189,14 @@
         ensureRules(asset);
         const defaults = asset.defaults || {};
         const chosen = defaults.rules || {};
-        const rules = asset.rules || [];
-        rules.forEach(rule => {
-            const optionId = chosen[rule.id] || (rule.options[0] && rule.options[0].id);
-            if (optionId) applyRule(rule.id, optionId);
-        });
+        if (window.tagManager) {
+            window.tagManager.ruleChoices = {};
+            (asset.rules || []).forEach(rule => {
+                const option = (rule.options || []).find(item => item.id === chosen[rule.id]) || (rule.options || [])[0];
+                if (option) window.tagManager.ruleChoices[rule.id] = option.id;
+            });
+        }
+        applyChoices();
         if (window.engravingManager) {
             window.engravingManager.assetConfig = asset;
             if (window.engravingManager.applyAll) await window.engravingManager.applyAll();
@@ -196,9 +214,7 @@
                 getDefaults: () => (window.assetConfig && window.assetConfig.defaults) || {},
                 applyRule,
                 applyDefaults,
-                sync: () => {
-                    if (window.tagManager && window.tagManager.reapplyMaterials) window.tagManager.reapplyMaterials();
-                },
+                sync: applyChoices,
                 setEngravingText: (idOrText, maybeText) => {
                     if (window.engravingManager) window.engravingManager.setText(idOrText, maybeText);
                 },

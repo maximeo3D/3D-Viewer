@@ -140,6 +140,23 @@ async function loadAssetConfig() {
     }
 }
 
+// Matériau de base du moteur, utilisé partout où aucun matériau n'est choisi.
+const DEFAULT_MATERIAL_NAME = 'Default';
+const DEFAULT_MATERIAL = Object.freeze({
+    type: 'pbr', parent: 'none', baseColor: '#ffffff', metallic: 0, roughness: 1, alpha: 1
+});
+
+// Non énumérable : le matériau se lit par son nom, mais n'est jamais écrit dans materials.json.
+// À rappeler si l'objet "materials" est remplacé.
+function installDefaultMaterial() {
+    materialsConfig.materials = materialsConfig.materials || {};
+    Object.defineProperty(materialsConfig.materials, DEFAULT_MATERIAL_NAME, {
+        value: DEFAULT_MATERIAL, enumerable: false, configurable: true
+    });
+}
+window.DEFAULT_MATERIAL_NAME = DEFAULT_MATERIAL_NAME;
+window.installDefaultMaterial = installDefaultMaterial;
+
 // Function to load materials configuration
 async function loadMaterialsConfig() {
     try {
@@ -158,6 +175,7 @@ async function loadMaterialsConfig() {
             materials: {}
         };
     }
+    installDefaultMaterial();
 }
 
 // Chargement d'un modèle au format binaire optimisé
@@ -1620,64 +1638,71 @@ class TagManager {
         return !!(this.engravingText && this.engravingText.trim());
     }
 
-    optionDefinesVisibleSet(option) {
-        const entries = Object.values((option && option.meshes) || {});
-        if (!entries.length) return false;
-        return !entries.some(effect => effect && effect.materials && Object.keys(effect.materials).length);
+    // Option choisie, sinon celle par défaut, sinon la première.
+    chosenOption(rule) {
+        const options = rule.options || [];
+        const byDefault = (assetConfig.defaults && assetConfig.defaults.rules) || {};
+        return options.find(item => item.id === this.ruleChoices[rule.id])
+            || options.find(item => item.id === byDefault[rule.id])
+            || options[0] || null;
     }
 
+    // Un mesh est visible quand l'option choisie le contient. S'il est utilisé par plusieurs règles, chacune doit
+    // le contenir : une règle de couleur n'affiche pas un mesh qu'une autre règle exclut.
+    // Tant qu'aucune option ne contient de mesh, tout le modèle est visible.
     applySceneVisibility() {
         const model = this.partModel();
         if (!model || !model.meshes) return;
-        const visibility = {};
-        Object.keys(model.meshes).forEach(meshName => {
-            const config = model.meshes[meshName];
-            visibility[meshName] = this.isEngravingMesh(meshName, config) ? this.engravingHasText(meshName) : true;
-        });
-        (assetConfig.rules || []).forEach(rule => {
-            const option = (rule.options || []).find(item => item.id === this.ruleChoices[rule.id]);
-            if (!option || !option.meshes) return;
-            if (this.optionDefinesVisibleSet(option)) {
-                Object.keys(model.meshes).forEach(meshName => { visibility[meshName] = false; });
-                Object.entries(option.meshes).forEach(([meshName, effect]) => {
-                    if (!effect || effect.visible !== false) visibility[meshName] = true;
-                });
-                return;
-            }
-            Object.entries(option.meshes).forEach(([meshName, effect]) => {
-                if (effect && (effect.visible === true || effect.visible === false)) visibility[meshName] = effect.visible;
-            });
-        });
-        Object.entries(visibility).forEach(([meshName, enabled]) => {
-            const config = model.meshes[meshName];
-            if (this.isEngravingMesh(meshName, config) && !this.engravingHasText(meshName)) enabled = false;
+        const has = (option, meshName) => !!(option && option.meshes && option.meshes[meshName]);
+        const rules = assetConfig.rules || [];
+        const meshNames = Object.keys(model.meshes);
+        const rulesOf = new Map(meshNames.map(meshName =>
+            [meshName, rules.filter(rule => (rule.options || []).some(option => has(option, meshName)))]
+        ));
+        const filtered = meshNames.some(meshName => rulesOf.get(meshName).length);
+        meshNames.forEach(meshName => {
+            const users = rulesOf.get(meshName);
+            let enabled = !filtered || (users.length > 0 && users.every(rule => has(this.chosenOption(rule), meshName)));
+            if (this.isEngravingMesh(meshName, model.meshes[meshName]) && !this.engravingHasText(meshName)) enabled = false;
             this.setMeshEnabled(meshName, enabled);
         });
     }
 
-    applySlotMaterial(meshName, slotName, materialName) {
-        const config = this.meshConfig(meshName);
-        const slots = (config && config.slots) || (config && config.materialSlots) || [];
-        let slotIndex = slots.indexOf(slotName);
-        if (slotIndex < 0) {
-            const match = String(slotName || '').match(/^slot(\d+)$/);
-            slotIndex = match ? Number(match[1]) - 1 : -1;
-        }
-        if (slotIndex < 0 || !this.materialsConfig.materials[materialName]) return;
-        const mesh = this.partMesh(meshName, slotIndex);
-        if (!mesh) return;
-        mesh.material = createPBRMaterial(this.materialsConfig.materials[materialName], this.scene, materialName);
-        this.activeMaterialConfigs.set(`${meshName}:${slotName}`, materialName);
+    slotIndexOf(slots, slotName) {
+        const index = slots.indexOf(slotName);
+        return index >= 0 ? index : this.getSlotIndex(slotName);
     }
 
+    // Matériaux des options choisies. Un emplacement sans matériau reçoit celui du moteur.
     reapplyMaterials() {
-        (assetConfig.rules || []).forEach(rule => {
-            const option = (rule.options || []).find(item => item.id === this.ruleChoices[rule.id]);
-            if (!option || !option.meshes) return;
-            Object.entries(option.meshes).forEach(([meshName, effect]) => {
+        const model = this.partModel();
+        if (!model || !model.meshes) return;
+        const all = this.materialsConfig.materials;
+        const built = new Map();
+        const build = (config, name) => {
+            if (!built.has(name)) built.set(name, createPBRMaterial(config, this.scene, name));
+            return built.get(name);
+        };
+        const chosen = (assetConfig.rules || []).map(rule => this.chosenOption(rule));
+        this.activeMaterialConfigs.clear();
+        Object.entries(model.meshes).forEach(([meshName, config]) => {
+            const slots = config.slots || config.materialSlots || [];
+            const assigned = [];
+            chosen.forEach(option => {
+                const effect = option && option.meshes && option.meshes[meshName];
                 Object.entries((effect && effect.materials) || {}).forEach(([slotName, materialName]) => {
-                    if (materialName) this.applySlotMaterial(meshName, slotName, materialName);
+                    const index = this.slotIndexOf(slots, slotName);
+                    if (index >= 0 && all[materialName]) assigned[index] = materialName;
                 });
+            });
+            slots.forEach((slotName, index) => {
+                const mesh = this.partMesh(meshName, index);
+                if (!mesh) return;
+                const materialName = assigned[index] || DEFAULT_MATERIAL_NAME;
+                // La gravure pose ses textures sur le matériau : il ne doit pas être partagé avec les autres meshes.
+                const own = materialName === DEFAULT_MATERIAL_NAME && this.isEngravingMesh(meshName, config);
+                mesh.material = build(all[materialName], own ? `${DEFAULT_MATERIAL_NAME} (${meshName})` : materialName);
+                this.activeMaterialConfigs.set(`${meshName}:${slotName}`, materialName);
             });
         });
     }
@@ -2044,7 +2069,7 @@ createScene().then(async createdScene => {
             if (pick && pick.hit && pick.pickedMesh) {
                 const pickedMesh = pick.pickedMesh;
                 const meshMaterial = pickedMesh.material;
-                if (meshMaterial && meshMaterial.name && materialsConfig && materialsConfig.materials && materialsConfig.materials[meshMaterial.name]) {
+                if (meshMaterial && meshMaterial.name && meshMaterial.name !== DEFAULT_MATERIAL_NAME && materialsConfig && materialsConfig.materials && materialsConfig.materials[meshMaterial.name]) {
                     const selectedName = meshMaterial.name;
                     try {
                         tweakpaneManager.materialList.selected = selectedName;

@@ -14,7 +14,10 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 - **Qualité automatique des reflets** : leur résolution baisse sous 30 fps et remonte quand il y a de la marge.
 - **Compteur d'images par seconde** en haut à droite de la vue 3D. Estompé quand le rendu est en pause.
 
+- **Matériau `Default`** : blanc, rugosité 1. Il fait partie du moteur, s'applique partout où aucun matériau n'est choisi et n'est pas écrit dans `materials.json`.
+
 ### Modifié
+- **Visibilité dans les règles** : un mesh est visible quand l'option choisie le contient. Les états « Inchangé », « Visible » et « Masqué » n'existent plus. Voir `DEVELOPMENT.md`, section 5.
 - **Rendu à la demande** : la scène n'est plus redessinée en continu quand rien ne bouge. Un code externe qui modifie la scène appelle `window.requestRender()` ; sinon le changement apparaît en 0,5 s au plus.
 - **SSR** : 1 million de pixels par défaut au lieu de 2,2.
 

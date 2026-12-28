@@ -208,6 +208,10 @@
     function materialNames() {
         return Object.keys((materials() && materials().materials) || {});
     }
+    // Matériaux du projet, précédés de celui du moteur.
+    function selectableMaterials() {
+        return [window.DEFAULT_MATERIAL_NAME].concat(materialNames());
+    }
     function meshNames() {
         return Object.keys(partModel().meshes);
     }
@@ -356,11 +360,8 @@
     }
 
     function currentOptionId(rule) {
-        const choices = window.tagManager && window.tagManager.ruleChoices;
-        if (choices && choices[rule.id]) return choices[rule.id];
-        const chosen = defaults().rules && defaults().rules[rule.id];
-        if (chosen) return chosen;
-        return rule.options && rule.options[0] && rule.options[0].id;
+        const option = window.tagManager && window.tagManager.chosenOption(rule);
+        return option ? option.id : undefined;
     }
 
     function tabFromHash(hash) {
@@ -675,12 +676,6 @@
         </div>`;
     }
 
-    function optionReplacesVisibility(option) {
-        const entries = Object.values((option && option.meshes) || {});
-        if (!entries.length) return false;
-        return !entries.some(effect => effect && effect.materials && Object.keys(effect.materials).length);
-    }
-
     function renderOption(rule, option) {
         const chosen = option.meshes || {};
         const catalog = meshNames();
@@ -688,37 +683,22 @@
             .concat(Object.keys(chosen).filter(name => !catalog.includes(name)));
         const available = catalog.filter(name => !Object.prototype.hasOwnProperty.call(chosen, name));
         const meshChoices = available.map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join('');
-        const picker = `<label class="field">Meshes<select data-add-mesh="${esc(option.id)}" ${available.length ? '' : 'disabled'}><option value="">${available.length ? 'Ajouter un mesh' : 'Tous les meshes sont ajoutés'}</option>${meshChoices}</select></label>${optionReplacesVisibility(option) ? '<p class="help">Les meshes non ajoutés sont masqués.</p>' : ''}`;
+        const picker = `<label class="field">Meshes<select data-add-mesh="${esc(option.id)}" ${available.length ? '' : 'disabled'}><option value="">${available.length ? 'Ajouter un mesh' : 'Tous les meshes sont ajoutés'}</option>${meshChoices}</select></label>`;
         const body = selected.map(name => {
             const effect = chosen[name] || {};
-            const visible = effect.visible === true ? 'true' : effect.visible === false ? 'false' : '';
             const slots = slotsFor(name).map(slot => {
                 const value = (effect.materials && effect.materials[slot]) || '';
-                const mats = ['<option value="">Inchangé</option>'].concat(materialNames().map(mat =>
+                const mats = [`<option value="">${esc(window.DEFAULT_MATERIAL_NAME)}</option>`].concat(materialNames().map(mat =>
                     `<option value="${esc(mat)}" ${mat === value ? 'selected' : ''}>${esc(mat)}</option>`
                 )).join('');
                 return `<label class="field">${esc(slot)}
                     <select data-effect-mesh="${esc(name)}" data-effect-slot="${esc(slot)}" data-option="${esc(option.id)}">${mats}</select>
                 </label>`;
             }).join('');
-            const dash = icon('minus');
-            const eye = icon('eye');
-            const eyeOff = icon('eye-slash');
-            const visButton = (value, label, icon) => {
-                const on = visible === value;
-                return `<button type="button" class="icon-btn vis-btn${on ? ' active' : ''}" data-action="set-visible" data-effect-mesh="${esc(name)}" data-option="${esc(option.id)}" data-value="${value}" title="${label}" aria-label="${label}" aria-pressed="${on ? 'true' : 'false'}">${icon}</button>`;
-            };
             return `<div class="card">
                 <div class="mesh-row">
                     <strong>${esc(name)}</strong>
-                    <div class="mesh-actions">
-                        <button type="button" class="icon-btn mesh-remove" data-action="remove-option-mesh" data-option="${esc(option.id)}" data-mesh="${esc(name)}" title="Retirer ce mesh" aria-label="Retirer ${esc(name)}">${icon('xmark')}</button>
-                        <div class="vis-group" role="group" aria-label="Visibilité de ${esc(name)}">
-                            ${visButton('', 'Inchangé', dash)}
-                            ${visButton('true', 'Visible', eye)}
-                            ${visButton('false', 'Masqué', eyeOff)}
-                        </div>
-                    </div>
+                    <button type="button" class="icon-btn mesh-remove" data-action="remove-option-mesh" data-option="${esc(option.id)}" data-mesh="${esc(name)}" title="Retirer ce mesh" aria-label="Retirer ${esc(name)}">${icon('xmark')}</button>
                 </div>
                 ${slots}
             </div>`;
@@ -740,8 +720,9 @@
     }
 
     function renderMaterials() {
-        const names = materialNames();
-        if (!state.material || !names.includes(state.material)) state.material = names[0] || null;
+        const names = selectableMaterials();
+        if (!state.material || !names.includes(state.material)) state.material = materialNames()[0] || names[0];
+        const builtIn = state.material === window.DEFAULT_MATERIAL_NAME;
         const options = names.map(name =>
             `<option value="${esc(name)}" ${name === state.material ? 'selected' : ''}>${esc(name)}</option>`
         ).join('');
@@ -754,12 +735,12 @@
                 <label class="field">Matériau${state.renameMaterial && state.material
                     ? `<input id="rename-material" type="text" value="${esc(state.material)}" autocomplete="off" spellcheck="false" aria-label="Nouveau nom du matériau">`
                     : `<select id="material-select">${options}</select>`}</label>
-                ${state.material ? `<div class="material-tools">
+                ${!builtIn ? `<div class="material-tools">
                     <button type="button" class="icon-btn" data-action="rename-material" title="Renommer le matériau" aria-label="Renommer le matériau">${icon('pencil')}</button>
                     <button type="button" class="icon-btn rule-delete" data-action="delete-material" title="Supprimer le matériau" aria-label="Supprimer le matériau">${icon('trash')}</button>
                 </div>` : ''}
             </div>
-            ${state.material ? renderMaterialForm(state.material) : ''}`;
+            ${builtIn ? '<p class="help">Matériau de base du moteur, non modifiable. Il s’applique aux meshes sans matériau.</p>' : renderMaterialForm(state.material)}`;
     }
 
     // Vue de contrôle globale, jamais enregistrée dans le projet.
@@ -1837,14 +1818,6 @@
         else if (action === 'duplicate-option') duplicateOption(button.dataset.option);
         else if (action === 'toggle-option') toggleOption(button.dataset.option);
         else if (action === 'remove-option-mesh') removeOptionMesh(button.dataset.option, button.dataset.mesh);
-        else if (action === 'set-visible') {
-            setMeshEffect(button);
-            button.parentElement.querySelectorAll('.vis-btn').forEach(item => {
-                const on = item === button;
-                item.classList.toggle('active', on);
-                item.setAttribute('aria-pressed', on ? 'true' : 'false');
-            });
-        }
         else if (action === 'delete-option') deleteOption(button.dataset.option);
         else if (action === 'toggle-param-picker') {
             state.paramPicker = !state.paramPicker;
@@ -1890,6 +1863,7 @@
     }
 
     function refreshEngraving() {
+        if (window.viewer) window.viewer.sync();
         if (window.engravingManager) {
             window.engravingManager.assetConfig = asset();
             if (window.engravingManager.applyAll) window.engravingManager.applyAll();
@@ -2225,6 +2199,8 @@
     function deleteRule() {
         asset().rules = rules().filter(rule => rule.id !== state.rule);
         delete defaults().rules[state.rule];
+        delete window.tagManager.ruleChoices[state.rule];
+        window.viewer.sync();
         state.confirmRule = null;
         state.rule = asset().rules[0] && asset().rules[0].id;
         render();
@@ -2253,19 +2229,21 @@
         if (!rule || !option || !partModel().meshes[meshName]) return;
         option.meshes = option.meshes || {};
         if (!Object.prototype.hasOwnProperty.call(option.meshes, meshName)) option.meshes[meshName] = {};
+        window.viewer.applyRule(rule.id, option.id);
         render();
     }
     function removeOptionMesh(optionId, meshName) {
         const { rule, option } = optionById(optionId);
         if (!rule || !option || !option.meshes || !meshName) return;
         delete option.meshes[meshName];
-        if (window.viewer) window.viewer.applyRule(rule.id, option.id);
+        window.viewer.applyRule(rule.id, option.id);
         render();
     }
     function deleteOption(optionId) {
         const rule = selectedRule();
         if (!rule) return;
         rule.options = (rule.options || []).filter(option => option.id !== optionId);
+        window.viewer.sync();
         render();
     }
     function setMeshEffect(target) {
@@ -2274,19 +2252,10 @@
         if (!option) return;
         const meshName = target.dataset.effectMesh;
         option.meshes = option.meshes || {};
-        const effect = Object.assign({}, option.meshes[meshName]);
-        if (target.dataset.action === 'set-visible') {
-            if (target.dataset.value === 'true') effect.visible = true;
-            else if (target.dataset.value === 'false') effect.visible = false;
-            else delete effect.visible;
-        } else if (target.dataset.effectSlot) {
-            effect.materials = Object.assign({}, effect.materials);
-            if (target.value) effect.materials[target.dataset.effectSlot] = target.value;
-            else delete effect.materials[target.dataset.effectSlot];
-            if (!Object.keys(effect.materials).length) delete effect.materials;
-        }
-        if (effect.visible === undefined && !effect.materials) option.meshes[meshName] = {};
-        else option.meshes[meshName] = effect;
+        const chosen = Object.assign({}, option.meshes[meshName] && option.meshes[meshName].materials);
+        if (target.value) chosen[target.dataset.effectSlot] = target.value;
+        else delete chosen[target.dataset.effectSlot];
+        option.meshes[meshName] = Object.keys(chosen).length ? { materials: chosen } : {};
         window.viewer.applyRule(rule.id, option.id);
         const select = document.querySelector(`#rulebar [data-rule="${CSS.escape(rule.id)}"]`);
         if (select) select.value = option.id;
@@ -2366,11 +2335,10 @@
         materialNames().forEach(item => {
             if (materials().materials[item].parent === name) materials().materials[item].parent = 'none';
         });
-        const fallback = materialNames()[0] || '';
         rules().forEach(rule => (rule.options || []).forEach(option => {
             Object.values(option.meshes || {}).forEach(effect => {
                 Object.entries((effect && effect.materials) || {}).forEach(([slot, materialName]) => {
-                    if (materialName === name) effect.materials[slot] = fallback;
+                    if (materialName === name) delete effect.materials[slot];
                 });
             });
         }));
@@ -3017,6 +2985,7 @@
         if (window.captureImportedSlots) window.captureImportedSlots();
         replaceContents(studio(), studioData);
         replaceContents(materials(), materialsData);
+        window.installDefaultMaterial();
         window.applyEnvironment(studio().environment || {}, { reloadTexture: true });
         restoreSelectedViewpoint(keptViewpoint);
         if (window.tagManager) {
@@ -3271,7 +3240,7 @@
                 const pick = scene.pick(scene.pointerX, scene.pointerY);
                 const mesh = pick && pick.hit && pick.pickedMesh;
                 const materialName = mesh && mesh.material && mesh.material.name;
-                down = materialName && materialNames().includes(materialName)
+                down = materialName && selectableMaterials().includes(materialName)
                     ? { x: scene.pointerX, y: scene.pointerY, name: materialName }
                     : null;
             } else if (evt.type === BABYLON.PointerEventTypes.POINTERUP && down) {
@@ -3280,7 +3249,7 @@
                 const name = down.name;
                 down = null;
                 if ((dx * dx) + (dy * dy) > 25) return;
-                if (!materialNames().includes(name)) return;
+                if (!selectableMaterials().includes(name)) return;
                 if (state.material === name) return;
                 state.material = name;
                 render();
