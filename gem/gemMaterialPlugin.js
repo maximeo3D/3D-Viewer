@@ -80,7 +80,8 @@
             effect.setFloat3('gemOrigin', data.origin[0], data.origin[1], data.origin[2]);
             effect.setFloat3('gemIor', this.ior[0], this.ior[1], this.ior[2]);
             effect.setFloat3('gemAbsorption', this.absorption[0], this.absorption[1], this.absorption[2]);
-            effect.setFloat2('gemQuality', this.bounces, this.samples);
+            const bounces = this.renderer.shootingBounces != null ? this.renderer.shootingBounces : this.bounces;
+            effect.setFloat2('gemQuality', bounces, this.samples);
             effect.setFloat3('gemObserver', this.observer, OBSERVER_OUTER, OBSERVER_INNER);
             effect.setFloat('gemDebug', this.renderer.debugMode);
             effect.setFloat('gemCaptureBounces', this.renderer.ssrCaptureBounces || 4);
