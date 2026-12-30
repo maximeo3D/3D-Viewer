@@ -460,6 +460,9 @@ function applySSR(pbr, config) {
     });
 }
 
+// Pendant un shooting, applyGem ignore gemBounces du matériau et applique cette valeur.
+let shootingGemBounces = null;
+
 // Appelé en dernier : une pierre taillée est polie, non métallique et opaque pour le moteur de rendu
 // (ce qu'on voit au travers vient du tracé de rayons, pas du mélange avec la scène).
 function applyGem(pbr, config) {
@@ -467,13 +470,14 @@ function applyGem(pbr, config) {
     if (!plugin) return;
     const enabled = !!config.gemEnabled;
     const ior = config.gemIOR !== undefined ? config.gemIOR : 2.417;
+    const materialBounces = config.gemBounces !== undefined ? config.gemBounces : 6;
     plugin.configure({
         enabled,
         ior,
         dispersion: config.gemDispersion !== undefined ? config.gemDispersion : 0.044,
         color: config.gemColor || '#ffffff',
         absorption: config.gemAbsorption !== undefined ? config.gemAbsorption : 1,
-        bounces: config.gemBounces !== undefined ? config.gemBounces : 6,
+        bounces: shootingGemBounces != null ? shootingGemBounces : materialBounces,
         samples: config.gemSamples !== undefined ? config.gemSamples : 2,
         observer: config.gemObserver !== undefined ? config.gemObserver : 1
     });
@@ -1319,8 +1323,23 @@ const createScene = async function() {
                 qualityLevel: ssr.qualityLevel
             } : null,
             gems,
-            ssrCaptureBounces: window.gemRenderer ? window.gemRenderer.ssrCaptureBounces : null
+            ssrCaptureBounces: window.gemRenderer ? window.gemRenderer.ssrCaptureBounces : null,
+            shootingBounces: window.gemRenderer ? window.gemRenderer.shootingBounces : null
         };
+    }
+
+    function reapplyGemMaterials() {
+        if (!scene) return;
+        scene.materials.forEach((material) => {
+            if (!(material instanceof BABYLON.PBRMaterial)) return;
+            const stored = materialsConfig && materialsConfig.materials && materialsConfig.materials[material.name];
+            if (stored) {
+                applyGem(material, resolvedMaterialConfig(material.name, stored));
+                return;
+            }
+            const plugin = window.GemRenderer && window.GemRenderer.pluginOf(material);
+            if (plugin && shootingGemBounces != null) plugin.bounces = shootingGemBounces;
+        });
     }
 
     function applyShootingQuality() {
@@ -1339,11 +1358,12 @@ const createScene = async function() {
             ssr.settings.minFps = 0;
             ssr.qualityLevel = 0;
         }
-        scene.materials.forEach((material) => {
-            const plugin = window.GemRenderer && window.GemRenderer.pluginOf(material);
-            if (plugin) plugin.bounces = Math.max(Number(plugin.bounces) || 0, SHOOTING_GEM_BOUNCES);
-        });
-        if (window.gemRenderer) window.gemRenderer.ssrCaptureBounces = SHOOTING_GEM_BOUNCES;
+        shootingGemBounces = SHOOTING_GEM_BOUNCES;
+        if (window.gemRenderer) {
+            window.gemRenderer.shootingBounces = SHOOTING_GEM_BOUNCES;
+            window.gemRenderer.ssrCaptureBounces = SHOOTING_GEM_BOUNCES;
+        }
+        reapplyGemMaterials();
     }
 
     function restoreShootingQuality(snapshot) {
@@ -1361,12 +1381,15 @@ const createScene = async function() {
             ssr.settings.minFps = snapshot.ssr.minFps;
             ssr.qualityLevel = snapshot.ssr.qualityLevel;
         }
+        shootingGemBounces = null;
+        if (window.gemRenderer) {
+            window.gemRenderer.shootingBounces = snapshot.shootingBounces;
+            if (snapshot.ssrCaptureBounces != null) window.gemRenderer.ssrCaptureBounces = snapshot.ssrCaptureBounces;
+        }
         snapshot.gems.forEach(({ plugin, bounces }) => {
             plugin.bounces = bounces;
         });
-        if (window.gemRenderer && snapshot.ssrCaptureBounces != null) {
-            window.gemRenderer.ssrCaptureBounces = snapshot.ssrCaptureBounces;
-        }
+        reapplyGemMaterials();
     }
 
     let shootingJob = null;
