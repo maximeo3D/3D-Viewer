@@ -39,7 +39,7 @@ Ils se modifient dans `PRESETS`, en haut de `ao/aoRenderer.js`.
 4. **Filtre bilatéral séparable**, guidé par le plan de la face et la normale.
 5. **Reconstruction et application** dans le shader PBR, à pleine résolution.
 
-Vue fixe : 64 images sont accumulées, puis plus aucune passe n'est dessinée. AO désactivée : les buffers sont libérés et le code est retiré des shaders. Shooting : 16 calculs sont accumulés dans l'image.
+Vue fixe : 64 images sont accumulées, puis plus aucune passe n'est dessinée. AO désactivée : les buffers sont libérés et le code est retiré des shaders. Shooting : la qualité passe en `quality` le temps de la capture, puis revient au réglage précédent. 16 calculs sont accumulés dans l'image. Le préréglage interne du shooting (pleine résolution, 3 directions, 8 échantillons) reste au-dessus du mode Qualité.
 
 | Fichier | Rôle |
 |---|---|

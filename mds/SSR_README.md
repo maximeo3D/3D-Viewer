@@ -27,6 +27,8 @@ Réglages globaux, dans `window.ssrRenderer.settings` ou sous la clé `ssr` de `
 | `maxPixels` | `1000000` | Plafond de pixels des buffers, principal réglage de coût. Ignoré pendant un shooting, qui utilise 2048² pixels |
 | `minFps` | `30` | Seuil de la qualité automatique. `0` la désactive |
 
+Pendant un shooting, `maxSteps` passe à 512 s'il était plus bas (c'est le seul de ces réglages encore lu par le tracé de la capture). `resolution` passe à 1, `maxPixels` à au moins 2048² et `minFps` à 0, au cas où le chemin d'image fixe ne s'appliquerait pas. Les valeurs d'avant reviennent ensuite, même si la capture échoue.
+
 ### Qualité automatique
 
 Si le rendu passe sous `minFps`, le nombre de pixels des reflets descend par paliers : 100 %, 60 %, 35 %, puis 20 % de `maxPixels`. Il remonte d'un palier après 3 secondes de rendu à au moins 1,5 × `minFps` (45 fps par défaut). Un palier trop lourd n'est retenté qu'après 20 secondes, délai doublé à chaque baisse, pour éviter les allers-retours. Le palier courant se lit dans `ssrRenderer.qualityLevel` (0 = maximum).

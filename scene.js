@@ -1297,6 +1297,73 @@ const createScene = async function() {
         });
     }
 
+    // Une capture ne dessine qu'une image : on peut monter la qualité, puis tout remettre.
+    const SHOOTING_SSR_STEPS = 512;
+    const SHOOTING_SSR_PIXELS = 2048 * 2048;
+    const SHOOTING_GEM_BOUNCES = 6;
+
+    function snapshotShootingQuality() {
+        const gems = [];
+        scene.materials.forEach((material) => {
+            const plugin = window.GemRenderer && window.GemRenderer.pluginOf(material);
+            if (plugin) gems.push({ plugin, bounces: plugin.bounces });
+        });
+        const ssr = window.ssrRenderer;
+        return {
+            aoQuality: window.aoRenderer && window.aoRenderer.settings ? window.aoRenderer.settings.quality : null,
+            ssr: ssr && ssr.settings ? {
+                maxSteps: ssr.settings.maxSteps,
+                resolution: ssr.settings.resolution,
+                maxPixels: ssr.settings.maxPixels,
+                minFps: ssr.settings.minFps,
+                qualityLevel: ssr.qualityLevel
+            } : null,
+            gems
+        };
+    }
+
+    function applyShootingQuality() {
+        const ao = window.aoRenderer;
+        if (ao && ao.settings) {
+            ao.settings.quality = 'quality';
+            ao.needsReset = true;
+        }
+        const ssr = window.ssrRenderer;
+        if (ssr && ssr.settings) {
+            // maxSteps est lu pendant la capture. resolution / maxPixels / minFps
+            // ne servent que si le chemin "still" (outputRenderTarget) n'est pas pris.
+            ssr.settings.maxSteps = Math.min(1000, Math.max(Number(ssr.settings.maxSteps) || 0, SHOOTING_SSR_STEPS));
+            ssr.settings.resolution = Math.max(Number(ssr.settings.resolution) || 0, 1);
+            ssr.settings.maxPixels = Math.max(Number(ssr.settings.maxPixels) || 0, SHOOTING_SSR_PIXELS);
+            ssr.settings.minFps = 0;
+            ssr.qualityLevel = 0;
+        }
+        scene.materials.forEach((material) => {
+            const plugin = window.GemRenderer && window.GemRenderer.pluginOf(material);
+            if (plugin) plugin.bounces = Math.max(Number(plugin.bounces) || 0, SHOOTING_GEM_BOUNCES);
+        });
+    }
+
+    function restoreShootingQuality(snapshot) {
+        if (!snapshot) return;
+        const ao = window.aoRenderer;
+        if (ao && ao.settings && snapshot.aoQuality) {
+            ao.settings.quality = snapshot.aoQuality;
+            ao.needsReset = true;
+        }
+        const ssr = window.ssrRenderer;
+        if (ssr && ssr.settings && snapshot.ssr) {
+            ssr.settings.maxSteps = snapshot.ssr.maxSteps;
+            ssr.settings.resolution = snapshot.ssr.resolution;
+            ssr.settings.maxPixels = snapshot.ssr.maxPixels;
+            ssr.settings.minFps = snapshot.ssr.minFps;
+            ssr.qualityLevel = snapshot.ssr.qualityLevel;
+        }
+        snapshot.gems.forEach(({ plugin, bounces }) => {
+            plugin.bounces = bounces;
+        });
+    }
+
     let shootingJob = null;
     window.shooting = function() {
         if (!scene || !camera || !engine) return Promise.reject(new Error('Viewer not ready'));
@@ -1311,10 +1378,26 @@ const createScene = async function() {
         const restoreGizmo = cameraTargetVisible;
         const prevClear = scene.clearColor.clone();
         const restoreSky = !!(environmentSkybox && environmentSkybox.isEnabled());
-        camera.fovMode = width >= height ? BABYLON.Camera.FOVMODE_VERTICAL_FIXED : BABYLON.Camera.FOVMODE_HORIZONTAL_FIXED;
-        if (window.setCameraTargetGizmoVisible) window.setCameraTargetGizmoVisible(false);
-        scene.clearColor = new BABYLON.Color4(0, 0, 0, 0);
-        if (environmentSkybox) environmentSkybox.setEnabled(false);
+        const qualitySnapshot = snapshotShootingQuality();
+        const restoreShot = () => {
+            restoreShootingQuality(qualitySnapshot);
+            camera.fovMode = prevFovMode;
+            scene.clearColor = prevClear;
+            if (environmentSkybox) environmentSkybox.setEnabled(restoreSky);
+            if (window.setCameraTargetGizmoVisible) window.setCameraTargetGizmoVisible(restoreGizmo);
+            shootingJob = null;
+            requestRender();
+        };
+        try {
+            applyShootingQuality();
+            camera.fovMode = width >= height ? BABYLON.Camera.FOVMODE_VERTICAL_FIXED : BABYLON.Camera.FOVMODE_HORIZONTAL_FIXED;
+            if (window.setCameraTargetGizmoVisible) window.setCameraTargetGizmoVisible(false);
+            scene.clearColor = new BABYLON.Color4(0, 0, 0, 0);
+            if (environmentSkybox) environmentSkybox.setEnabled(false);
+        } catch (error) {
+            restoreShot();
+            return Promise.reject(error);
+        }
         shootingJob = (async () => {
             try {
                 const dataUrl = await BABYLON.Tools.CreateScreenshotUsingRenderTargetAsync(
@@ -1327,12 +1410,7 @@ const createScene = async function() {
                 );
                 return hi === size ? dataUrl : await downscaleSquare(dataUrl, size);
             } finally {
-                camera.fovMode = prevFovMode;
-                scene.clearColor = prevClear;
-                if (environmentSkybox) environmentSkybox.setEnabled(restoreSky);
-                if (window.setCameraTargetGizmoVisible) window.setCameraTargetGizmoVisible(restoreGizmo);
-                shootingJob = null;
-                requestRender();
+                restoreShot();
             }
         })();
         return shootingJob;

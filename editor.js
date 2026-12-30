@@ -2623,7 +2623,7 @@
                 },
                 shooting: {
                     call: 'viewer.shooting()',
-                    description: 'Capture la vue actuelle en PNG carré 2048×2048 (promesse, data URL).'
+                    description: 'Capture la vue actuelle en PNG carré 2048×2048 (promesse, data URL). Qualité AO / SSR / rebonds Gem montée le temps de l\'image, puis restaurée.'
                 },
                 getDefaults: {
                     call: 'viewer.getDefaults()',

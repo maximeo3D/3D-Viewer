@@ -15,7 +15,7 @@ Gem simule la réfraction dans une pierre taillée : lumière déviée, rebonds 
 | Couleur de transmission | `gemColor` | `#ffffff` | Couleur de la lumière après un trajet d'un diamètre de pierre |
 | Absorption | `gemAbsorption` | `1` | Force de cette couleur |
 | Ombre de l'observateur | `gemObserver` | `1` | Assombrit les rayons renvoyés vers l'œil. C'est elle qui dessine l'étoile sombre du diamant. `0` la désactive |
-| Rebonds internes | `gemBounces` | `6` | De 1 à 12 |
+| Rebonds internes | `gemBounces` | `6` | De 1 à 12. Un shooting monte ce nombre à 6 s'il était plus bas, puis le remet |
 | Lissage | `gemSamples` | `2` | Rayons par pixel, de 1 à 4 |
 
 - Un mesh peut contenir plusieurs pierres : elles sont séparées automatiquement. Le panneau indique le nombre de pierres reconnues et la raison de chaque refus.
