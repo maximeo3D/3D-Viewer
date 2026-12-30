@@ -59,7 +59,7 @@
         // ces valeurs changent d'un mesh à l'autre. Elles sont déclarées dans gemShaders.js.
         getUniforms() {
             return {
-                ubo: ['gemRotation', 'gemOrigin', 'gemIor', 'gemAbsorption', 'gemQuality', 'gemObserver', 'gemDebug'].map(name => ({ name }))
+                ubo: ['gemRotation', 'gemOrigin', 'gemIor', 'gemAbsorption', 'gemQuality', 'gemObserver', 'gemDebug', 'gemCaptureBounces'].map(name => ({ name }))
             };
         }
 
@@ -83,6 +83,7 @@
             effect.setFloat2('gemQuality', this.bounces, this.samples);
             effect.setFloat3('gemObserver', this.observer, OBSERVER_OUTER, OBSERVER_INNER);
             effect.setFloat('gemDebug', this.renderer.debugMode);
+            effect.setFloat('gemCaptureBounces', this.renderer.ssrCaptureBounces || 4);
             effect.setTexture('gemFacetSampler', data.texture);
         }
 

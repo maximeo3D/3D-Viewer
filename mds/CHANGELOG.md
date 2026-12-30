@@ -15,7 +15,7 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 - **Compteur d'images par seconde** en haut à droite de la vue 3D. Estompé quand le rendu est en pause.
 
 - **Matériau `Default`** : blanc, rugosité 1. Il fait partie du moteur, s'applique partout où aucun matériau n'est choisi et n'est pas écrit dans `materials.json`.
-- **Qualité du shooting** : pendant la capture, l'AO passe en mode Qualité, le SSR monte `maxSteps` à 512, et les pierres utilisent au moins 6 rebonds. Les réglages d'avant reviennent ensuite, même si la capture échoue.
+- **Qualité du shooting** : pendant la capture, l'AO passe en mode Qualité, le SSR monte `maxSteps` à 512, et les pierres utilisent au moins 6 rebonds, y compris dans les reflets. Les réglages d'avant reviennent ensuite, même si la capture échoue.
 
 ### Modifié
 - **Visibilité dans les règles** : un mesh est visible quand l'option choisie le contient. Les états « Inchangé », « Visible » et « Masqué » n'existent plus. Voir `DEVELOPMENT.md`, section 5.

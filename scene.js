@@ -1318,7 +1318,8 @@ const createScene = async function() {
                 minFps: ssr.settings.minFps,
                 qualityLevel: ssr.qualityLevel
             } : null,
-            gems
+            gems,
+            ssrCaptureBounces: window.gemRenderer ? window.gemRenderer.ssrCaptureBounces : null
         };
     }
 
@@ -1342,6 +1343,7 @@ const createScene = async function() {
             const plugin = window.GemRenderer && window.GemRenderer.pluginOf(material);
             if (plugin) plugin.bounces = Math.max(Number(plugin.bounces) || 0, SHOOTING_GEM_BOUNCES);
         });
+        if (window.gemRenderer) window.gemRenderer.ssrCaptureBounces = SHOOTING_GEM_BOUNCES;
     }
 
     function restoreShootingQuality(snapshot) {
@@ -1362,6 +1364,9 @@ const createScene = async function() {
         snapshot.gems.forEach(({ plugin, bounces }) => {
             plugin.bounces = bounces;
         });
+        if (window.gemRenderer && snapshot.ssrCaptureBounces != null) {
+            window.gemRenderer.ssrCaptureBounces = snapshot.ssrCaptureBounces;
+        }
     }
 
     let shootingJob = null;

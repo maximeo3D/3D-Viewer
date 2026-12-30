@@ -21,6 +21,7 @@
         constructor(scene) {
             this.scene = scene;
             this.debugMode = 0;
+            this.ssrCaptureBounces = 4;
             this.meshes = new Map();
             const engine = scene.getEngine();
             this.supported = engine.webGLVersion >= 2 && !!engine.getCaps().textureFloat;

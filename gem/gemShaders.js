@@ -222,6 +222,7 @@ uniform vec3 gemAbsorption;
 uniform vec2 gemQuality;
 uniform vec3 gemObserver;   // strength, cosine of the outer edge, cosine of the inner edge
 uniform float gemDebug;
+uniform float gemCaptureBounces;
 ${GEOMETRY}
 ${OPTICS}
 ${ENVIRONMENT}
@@ -244,7 +245,7 @@ ${GUARD}
         int gemSamples = int(gemQuality.y + 0.5);
 #ifdef SSR_CAPTURE
         // This image only feeds screen-space reflections: a lighter version is enough.
-        gemBounces = min(gemBounces, 4);
+        gemBounces = min(gemBounces, int(gemCaptureBounces + 0.5));
         gemSamples = 1;
 #endif
         GemLight gemSum;
